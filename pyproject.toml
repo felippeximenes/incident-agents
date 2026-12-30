@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 # Runtime libraries are added in the phase that first uses them.
 dependencies = [
+    "mcp>=2.4.1,<3",
     "pydantic>=2.14.4",
 ]
 
@@ -29,13 +30,12 @@ select = ["E", "F", "I", "UP", "B", "ANN", "ASYNC"]
 
 [tool.mypy]
 strict = true
-# servers joins when it gets its first module.
-files = ["src", "scripts", "evals", "tests"]
+files = ["src", "servers", "scripts", "evals", "tests"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# scripts/ and evals/ are not part of the installed package.
+# servers/, scripts/ and evals/ are not part of the installed package.
 pythonpath = ["."]
 # Tests that call a real LLM cost money, so they only run on request: uv run pytest -m llm
 addopts = ["--strict-markers", "-m", "not llm"]
