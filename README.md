@@ -4,7 +4,7 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 6. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, and every step is traced. A measured evaluation is not implemented yet.
+**Status:** Phase 7. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, every step is traced, and the results are [measured against an answer key](#evaluation).
 
 ## Development
 
@@ -103,3 +103,42 @@ uv run incident-agents trace <id> --full
 This shows every step of a saved investigation: what each agent was asked, the tools it called with their arguments and results, the answers that were rejected and why, and which agent found each piece of evidence of the conclusion. Each step has its duration, tokens and estimated cost. `--full` does not shorten any text.
 
 The steps are stored in `runs/<id>/trace.jsonl`, one JSON object per line, written as soon as each step ends. The cost comes from the tokens reported by the API and the price table in `observability/cost.py`. It leaves out the embedding of each document search.
+
+## Evaluation
+
+Each incident was investigated twice by the real model (`gpt-6-luna`), before and after one change to the prompts of the orchestrator:
+
+| Measure | [Before](evals/results/2026-12-30-baseline.md) | [After](evals/results/2026-12-30-after-review-fix.md) |
+|---|---|---|
+| Root cause right | 13 of 20 | 15 of 20 |
+| Root cause partial | 7 of 20 | 2 of 20 |
+| Root cause wrong | 0 of 20 | 3 of 20 |
+| Expected evidence cited in the report | 72 of 76 | 71 of 76 |
+| Investigations that used every expected tool | 17 of 20 | 19 of 20 |
+| Average time | 45 s | 38 s |
+| Average estimated cost | US$ 0.0115 | US$ 0.0093 |
+
+**The change was a trade, not a clear win.** Before it, the system often found the culprit but called it only "a plausible contributor". The new prompts ask it to state the most likely cause and to stop asking for proof that logs cannot give. Vague answers dropped from 7 to 2, but the review now sometimes stops too early. In 2 of the 3 wrong answers the report says "not confirmed" although the cause was in the data, and in the third it names slow queries without the migration behind them.
+
+The incident without an identifiable cause was answered "not confirmed" every time: twice in each round, and in [5 more investigations](evals/results/2026-12-30-unexplained-case.md) after the change.
+
+How a root cause is graded:
+
+- **Rubric, in code:** the answer must mention the facts listed in `required_facts` of the case, such as the name of the job.
+- **Judge, an LLM with fixed questions:** is it the same cause, does the report commit to it, and does it also blame something else? It is asked three times and the majority counts.
+- **Right** needs both. **Wrong** means that neither accepts it, or that the report gave no cause when there was one. Anything between is **partial**.
+
+What these numbers do not show:
+
+- 20 investigations are few, and answers vary between runs. A difference of two could be chance.
+- The prompts were changed after looking at these same 10 incidents. There is no separate set of unseen incidents.
+- The judge is the same model that investigates.
+- The incidents are synthetic and cleaner than real ones.
+
+Run it again (paid, about US$ 0.20 and 15 minutes for two investigations per incident):
+
+```powershell
+uv run python -m evals.run --label my-test --repeat 2
+```
+
+The table and the raw results are saved in `evals/results/`. Because the model varies, expect similar numbers, not identical ones. `--case 01` runs one incident, `--max-cost` sets a limit in US dollars, and `--run-id <id>` grades an investigation already saved in `runs/`.

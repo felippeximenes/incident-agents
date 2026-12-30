@@ -9,3 +9,4 @@
 - Phase 4: metrics MCP server with anomaly detection, and knowledge MCP server with semantic search on pgvector.
 - Phase 5: metrics and knowledge agents, and an orchestrator that plans, runs agents in parallel, reviews once and writes a checked report. Investigations are saved at every step and can be resumed. Loading documents no longer deletes the tables of another schema.
 - Phase 6: trace of every step with duration, tokens, estimated cost and errors, shown by `incident-agents trace <id>`.
+- Phase 7: evaluation with a rubric and an LLM judge (`python -m evals.run`), with saved results before and after a change to the review and conclusion prompts.

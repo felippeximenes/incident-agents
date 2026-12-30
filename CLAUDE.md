@@ -43,7 +43,8 @@ uv run python -m scripts.demo_logs_server   # conversa de exemplo com o logs-ser
 uv run incident-agents investigate "..."   # LLM real, pago, precisa do Docker
 uv run incident-agents resume <id>   # continua uma investigação de runs/
 uv run incident-agents trace <id>   # mostra cada passo, com tempo e custo (--full para o texto inteiro)
-uv run pytest -m llm   # os 10 cenários com LLM real, manual
+uv run pytest -m llm   # os 10 cenários e o juiz com LLM real, manual
+uv run python -m evals.run --label <nome> --repeat 2   # avaliação, paga, salva em evals/results/
 docker compose up -d   # Postgres com pgvector, precisa do .env
 uv run python -m scripts.ingest_knowledge    # carrega os documentos no banco, pago
 uv run python -m scripts.record_embeddings   # regrava os embeddings dos testes, pago
