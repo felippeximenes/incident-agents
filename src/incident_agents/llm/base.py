@@ -28,13 +28,15 @@ class ToolCall(BaseModel):
 
 class Usage(BaseModel):
     input_tokens: int = 0
-    cached_input_tokens: int = 0
+    cached_input_tokens: int = 0  # Read from the cache. Part of input_tokens, but cheaper.
+    cache_write_tokens: int = 0  # Written to the cache. Part of input_tokens, but dearer.
     output_tokens: int = 0
 
     def __add__(self, other: "Usage") -> "Usage":
         return Usage(
             input_tokens=self.input_tokens + other.input_tokens,
             cached_input_tokens=self.cached_input_tokens + other.cached_input_tokens,
+            cache_write_tokens=self.cache_write_tokens + other.cache_write_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
         )
 
@@ -55,6 +57,7 @@ class AssistantMessage(BaseModel):
     text: str = ""
     tool_calls: list[ToolCall] = []
     usage: Usage = Usage()
+    model: str = ""  # Which model answered, to estimate the cost.
     # The turn in the provider's own format. OpenAI needs its reasoning items sent back.
     provider_items: list[dict[str, Any]] = []
 

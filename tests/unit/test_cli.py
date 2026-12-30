@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import pytest
 from typer.testing import CliRunner
 
 from incident_agents import cli
 from incident_agents.config import ConfigError, Settings
+from incident_agents.observability.trace import recording, span
 from incident_agents.orchestrator.runner import InvestigationError, OnEvent
 from incident_agents.state import IncidentReport, InvestigationState
 
@@ -55,3 +58,29 @@ def test_failure_says_which_run_to_resume(monkeypatch: pytest.MonkeyPatch) -> No
     result = CliRunner().invoke(cli.app, ["resume", "abc"])
     assert result.exit_code == 1
     assert "investigation abc" in result.output
+
+
+def test_trace_shortens_long_texts_unless_asked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "abc").mkdir()
+    with (
+        recording(tmp_path / "abc" / "trace.jsonl"),
+        span("investigation", "abc", "x" * 500),
+    ):
+        pass
+    monkeypatch.setattr(cli, "RUNS_DIR", tmp_path)
+    short = CliRunner().invoke(cli.app, ["trace", "abc"])
+    full = CliRunner().invoke(cli.app, ["trace", "abc", "--full"])
+    assert short.exit_code == full.exit_code == 0
+    assert "x" * 500 not in short.output
+    assert "x" * 500 in full.output
+
+
+def test_trace_of_an_unknown_run_is_a_clear_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli, "RUNS_DIR", tmp_path)
+    result = CliRunner().invoke(cli.app, ["trace", "nope"])
+    assert result.exit_code == 1
+    assert "there is no trace for nope" in result.output

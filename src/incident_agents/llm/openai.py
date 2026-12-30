@@ -56,7 +56,7 @@ class OpenAILLM:
             )
         except OpenAIError as error:
             raise LLMError(f"OpenAI request failed: {_describe(error)}") from error
-        return _to_message(response)
+        return _to_message(response, self._model)
 
 
 class OpenAIEmbedder:
@@ -101,7 +101,7 @@ def _to_input(message: Message) -> list[dict[str, Any]]:
             return message.provider_items
 
 
-def _to_message(response: Response) -> AssistantMessage:
+def _to_message(response: Response, model: str) -> AssistantMessage:
     if response.status != "completed":
         details = response.incomplete_details
         raise LLMError(f"Response {response.status}: {details.reason if details else 'unknown'}")
@@ -118,11 +118,13 @@ def _to_message(response: Response) -> AssistantMessage:
         usage = Usage(
             input_tokens=response.usage.input_tokens,
             cached_input_tokens=response.usage.input_tokens_details.cached_tokens,
+            cache_write_tokens=response.usage.input_tokens_details.cache_write_tokens,
             output_tokens=response.usage.output_tokens,
         )
     return AssistantMessage(
         text=response.output_text,
         tool_calls=calls,
         usage=usage,
+        model=model,
         provider_items=[item.to_dict(mode="json") for item in response.output],
     )

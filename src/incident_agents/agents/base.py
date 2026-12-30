@@ -1,5 +1,6 @@
 """The agent loop: think, call tools, read the results, repeat, conclude."""
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -7,6 +8,8 @@ from pydantic import BaseModel, ValidationError
 
 from incident_agents.llm.base import LLM, LLMError, Message, ToolResult, UserMessage
 from incident_agents.mcp_client.toolbox import Toolbox
+from incident_agents.observability.cost import estimate_cost
+from incident_agents.observability.trace import span
 from incident_agents.state import AgentName, AgentResult, Finding, ToolStep
 
 MAX_ROUNDS = 8
@@ -62,20 +65,38 @@ async def run_agent[T: BaseModel](
         # Without tools on offer, the model can only answer.
         may_use_tools = toolbox is not None and not repairing and rounds < max_rounds
         tools = toolbox.tools if toolbox and may_use_tools else []
-        try:
-            reply = await llm.complete(
-                system=system, messages=messages, tools=tools, output_type=output_type
-            )
-        except LLMError as error:
-            result.failure = str(error)
-            return result
+        with span("llm", output_type.__name__) as thought:
+            try:
+                reply = await llm.complete(
+                    system=system, messages=messages, tools=tools, output_type=output_type
+                )
+            except LLMError as error:
+                result.failure = thought.error = str(error)
+                return result
+            thought.model = reply.model
+            thought.usage = reply.usage
+            thought.cost_usd = estimate_cost(reply.model, reply.usage)
+            wants_tools = bool(reply.tool_calls) and may_use_tools
+            if wants_tools:
+                counts = Counter(call.name for call in reply.tool_calls)
+                asked = ", ".join(f"{name} x{count}" for name, count in counts.items())
+                thought.output = f"asks for {asked}"
+                output, problem = None, None
+            else:
+                output, problem = _parse(reply.text, output_type, check, result.steps)
+                thought.output = f"answers {reply.text}" if problem else "answers"
+                thought.error = problem
         result.usage += reply.usage
         messages.append(reply)
 
-        if reply.tool_calls and toolbox and may_use_tools:
+        if toolbox and wants_tools:
             rounds += 1
             for call in reply.tool_calls:
-                step = ToolStep(call=call, outcome=await toolbox.call(call))
+                with span("tool", call.name, call.arguments) as used:
+                    step = ToolStep(call=call, outcome=await toolbox.call(call))
+                    used.output = step.outcome.text
+                    if step.outcome.is_error:
+                        used.error = "The tool returned an error"
                 result.steps.append(step)
                 on_step(step)
                 messages.append(ToolResult(call_id=call.id, text=step.outcome.text))
@@ -85,11 +106,6 @@ async def run_agent[T: BaseModel](
                 )
             continue
 
-        try:
-            output = output_type.model_validate_json(reply.text)
-            problem = check(output, result.steps)
-        except ValidationError as error:
-            problem = str(error)
         if not problem:
             result.output = output
             return result
@@ -98,3 +114,17 @@ async def run_agent[T: BaseModel](
             return result
         repairing = True
         messages.append(UserMessage(text=f"Your answer is invalid. Correct it.\n{problem}"))
+
+
+def _parse[T: BaseModel](
+    text: str,
+    output_type: type[T],
+    check: Callable[[T, list[ToolStep]], str | None],
+    steps: list[ToolStep],
+) -> tuple[T | None, str | None]:
+    """The validated answer, and what is wrong with it, if anything."""
+    try:
+        output = output_type.model_validate_json(text)
+    except ValidationError as error:
+        return None, str(error)
+    return output, check(output, steps)

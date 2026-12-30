@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -15,6 +15,7 @@ from incident_agents.agents.logs import LOGS
 from incident_agents.agents.metrics import METRICS
 from incident_agents.llm.base import LLM, AssistantMessage, LLMError, Message, ToolSpec
 from incident_agents.mcp_client.toolbox import Server, connect
+from incident_agents.observability.trace import Span, recording, span
 from incident_agents.orchestrator.planner import Planner, describe_findings
 from incident_agents.orchestrator.report import build_report, to_markdown
 from incident_agents.state import (
@@ -22,6 +23,7 @@ from incident_agents.state import (
     AgentResult,
     Assignment,
     Finding,
+    IncidentReport,
     InvestigationState,
     Task,
     ToolStep,
@@ -30,6 +32,7 @@ from incident_agents.state import (
 SPECIALISTS: dict[AgentName, Specialist] = {s.name: s for s in (LOGS, METRICS, KNOWLEDGE)}
 AGENT_TIMEOUT_S = 240
 TOKEN_BUDGET = 300_000
+TRACE_FILE = "trace.jsonl"
 
 OnEvent = Callable[[str, str], None]  # Who (an agent or "orchestrator") and what happened.
 
@@ -100,27 +103,35 @@ class Orchestrator:
 
     async def _run(self, state: InvestigationState) -> InvestigationState:
         self._save(state)
+        # A resumed investigation adds a second tree to the same file.
+        trace = self._runs_dir / state.id / TRACE_FILE
+        with recording(trace), span("investigation", state.id, state.incident) as whole:
+            report = await self._investigate(state)
+            whole.output = report.model_dump_json()
+        return state
+
+    async def _investigate(self, state: InvestigationState) -> IncidentReport:
         spent = state.usage.input_tokens + state.usage.output_tokens
         llm = BudgetedLLM(self._llm, self._token_budget, spent)  # Shared by all specialists.
         if state.plan is None:
-            state.plan = self._unwrap(state, await self._planner.plan(state.incident))
+            state.plan = await self._decide(state, "plan", self._planner.plan(state.incident))
             self._assign(state, 1, state.plan.tasks)
             self._on_event("orchestrator", f"plan: {state.plan.reasoning}")
         await self._delegate(state, 1, llm)
         if state.review is None:
-            review = await self._planner.review(state.brief, state.assignments)
-            state.review = self._unwrap(state, review)
+            review = self._planner.review(state.brief, state.assignments)
+            state.review = await self._decide(state, "review", review)
             self._assign(state, 2, state.review.follow_ups)
             self._on_event("orchestrator", f"review: {state.review.reasoning}")
         await self._delegate(state, 2, llm)
-        conclusion = self._unwrap(
-            state, await self._planner.conclude(state.brief, state.assignments)
+        conclusion = await self._decide(
+            state, "conclude", self._planner.conclude(state.brief, state.assignments)
         )
         state.report = build_report(state.incident, conclusion, state.assignments)
         self._save(state)
         markdown = self._runs_dir / state.id / "report.md"
         markdown.write_text(to_markdown(state.report), encoding="utf-8")
-        return state
+        return state.report
 
     def _assign(self, state: InvestigationState, round_: int, tasks: list[Task]) -> None:
         state.assignments += [Assignment(round=round_, task=task) for task in tasks]
@@ -152,23 +163,32 @@ class Orchestrator:
             self._on_event(name, f"{step.call.name} {step.call.arguments}{mark}")
 
         result: AgentResult[Finding]
-        try:
-            async with (
-                asyncio.timeout(AGENT_TIMEOUT_S),
-                connect(self._servers[name]) as toolbox,
-            ):
-                result = await investigate(SPECIALISTS[name], llm, toolbox, task, on_step)
-        except TimeoutError:
-            result = AgentResult(failure=f"No answer within {AGENT_TIMEOUT_S} seconds")
-        except Exception as error:  # One broken server must not stop the other agents.
-            result = AgentResult(failure=f"Unexpected {type(error).__name__}")
+        title = f"{name} (round {assignment.round})"
+        with span("agent", title, assignment.task.question) as work:
+            try:
+                async with (
+                    asyncio.timeout(AGENT_TIMEOUT_S),
+                    connect(self._servers[name]) as toolbox,
+                ):
+                    result = await investigate(SPECIALISTS[name], llm, toolbox, task, on_step)
+            except TimeoutError:
+                result = AgentResult(failure=f"No answer within {AGENT_TIMEOUT_S} seconds")
+            except Exception as error:  # One broken server must not stop the other agents.
+                result = AgentResult(failure=f"Unexpected {type(error).__name__}")
+            _record(work, result)
         assignment.result = result
         state.usage += result.usage
         self._save(state)
         outcome = result.output.hypothesis if result.output else f"FAILED: {result.failure}"
         self._on_event(name, f"finding: {outcome}")
 
-    def _unwrap[T: BaseModel](self, state: InvestigationState, result: AgentResult[T]) -> T:
+    async def _decide[T: BaseModel](
+        self, state: InvestigationState, step: str, work: Awaitable[AgentResult[T]]
+    ) -> T:
+        """Run one step of the orchestrator. Nothing can replace it, so a failure stops here."""
+        with span("agent", f"orchestrator: {step}") as decision:
+            result = await work
+            _record(decision, result)
         state.usage += result.usage
         if result.output is None:
             state.failure = result.failure
@@ -183,3 +203,8 @@ class Orchestrator:
         temporary = directory / "state.json.tmp"
         temporary.write_text(state.model_dump_json(indent=2), encoding="utf-8")
         os.replace(temporary, directory / "state.json")
+
+
+def _record[T: BaseModel](step: Span, result: AgentResult[T]) -> None:
+    step.error = result.failure
+    step.output = result.output.model_dump_json() if result.output else ""

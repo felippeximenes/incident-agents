@@ -4,7 +4,7 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 5. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end. Traces, cost reports and a measured evaluation are not implemented yet.
+**Status:** Phase 6. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, and every step is traced. A measured evaluation is not implemented yet.
 
 ## Development
 
@@ -85,10 +85,21 @@ flowchart LR
 
 The model decides what to investigate, and the code checks it: quoted log lines, numbers and timestamps must exist in a tool result, and the conclusion can only cite evidence and documents that the team really found. The code builds the timeline from that evidence. If one agent fails, the others continue and the report lists what was not analyzed.
 
-Each investigation is saved in `runs/<id>/` as `state.json` and `report.md` after every step. If it stops halfway, continue without repeating the finished work:
+Each investigation is saved in `runs/<id>/` after every step. If it stops halfway, continue without repeating the finished work:
 
 ```powershell
 uv run incident-agents resume <id>
 ```
 
 `uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the 10 incidents against the paid API.
+
+## Trace an investigation
+
+```powershell
+uv run incident-agents trace <id>
+uv run incident-agents trace <id> --full
+```
+
+This shows every step of a saved investigation: what each agent was asked, the tools it called with their arguments and results, the answers that were rejected and why, and which agent found each piece of evidence of the conclusion. Each step has its duration, tokens and estimated cost. `--full` does not shorten any text.
+
+The steps are stored in `runs/<id>/trace.jsonl`, one JSON object per line, written as soon as each step ends. The cost comes from the tokens reported by the API and the price table in `observability/cost.py`. It leaves out the embedding of each document search.

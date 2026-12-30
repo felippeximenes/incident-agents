@@ -13,6 +13,7 @@ from incident_agents.llm.base import (
     Message,
     ToolResult,
     ToolSpec,
+    Usage,
     UserMessage,
 )
 from incident_agents.llm.openai import OpenAILLM
@@ -56,7 +57,7 @@ def body(*output: dict[str, Any], status: str = "completed") -> dict[str, Any]:
         "tools": [],
         "usage": {
             "input_tokens": 50,
-            "input_tokens_details": {"cached_tokens": 20, "cache_write_tokens": 0},
+            "input_tokens_details": {"cached_tokens": 20, "cache_write_tokens": 30},
             "output_tokens": 5,
             "output_tokens_details": {"reasoning_tokens": 0},
             "total_tokens": 55,
@@ -86,7 +87,10 @@ async def test_tool_call_round_trip_keeps_reasoning_items() -> None:
     question = UserMessage(text="hi")
     reply, request = await complete(body(REASONING, CALL), [question])
     assert [(call.id, call.name) for call in reply.tool_calls] == [("call_1", "list_services")]
-    assert (reply.usage.input_tokens, reply.usage.cached_input_tokens) == (50, 20)
+    expected = Usage(
+        input_tokens=50, cached_input_tokens=20, cache_write_tokens=30, output_tokens=5
+    )
+    assert (reply.usage, reply.model) == (expected, "fake-model")
     assert request["store"] is False
     assert request["tools"][0]["name"] == "list_services"
     assert request["text"]["format"]["schema"]["additionalProperties"] is False

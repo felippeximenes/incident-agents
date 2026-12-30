@@ -11,7 +11,9 @@ from fakes import Reply, TeamLLM, answers, calls
 from mcp.server import MCPServer
 
 from incident_agents.agents.base import investigate
-from incident_agents.llm.base import LLMError, UserMessage
+from incident_agents.llm.base import LLMError, Usage, UserMessage
+from incident_agents.observability.trace import read_trace
+from incident_agents.observability.view import render
 from incident_agents.orchestrator import runner
 from incident_agents.orchestrator.report import to_markdown
 from incident_agents.orchestrator.runner import InvestigationError, Orchestrator
@@ -257,3 +259,62 @@ async def test_resume_of_an_unknown_run_is_a_clear_error(tmp_path: Path) -> None
 def test_state_never_contains_provider_items() -> None:
     schema = json.dumps(InvestigationState.model_json_schema())
     assert "provider_items" not in schema
+
+
+def shown(runs: Path, run_id: str) -> str:
+    return render(read_trace(runs / run_id / "trace.jsonl"))
+
+
+async def test_trace_explains_the_conclusion(
+    servers: dict[AgentName, MCPServer], tmp_path: Path
+) -> None:
+    state = await Orchestrator(TeamLLM(scripts()), servers, tmp_path).start(INCIDENT)
+    spans = read_trace(tmp_path / state.id / "trace.jsonl")
+    # The trace and the state count the same tokens, by different paths.
+    assert sum((s.usage for s in spans if s.usage), Usage()) == state.usage
+    text = shown(tmp_path, state.id)
+    for expected in (
+        INCIDENT,
+        "why: Look at both",
+        "question: Ask logs",
+        "model: asks for error_summary x1",
+        'tool error_summary {"service": "checkout"',
+        "answer (80%): Seen by logs:checkout",
+        "CONCLUSION (90%): The sweep job leaks connections",
+        "evidence from logs (round 1): pool exhausted",
+        "evidence from metrics (round 1): connections reached 50",
+        "not confirmed: Why the job leaks",
+        "9 model calls, 3 tool calls (0 failed), 900 tokens in, 90 out, US$ 0.0001",
+    ):
+        assert expected in text
+
+
+async def test_trace_shows_rejected_answers_and_failures(
+    servers: dict[AgentName, MCPServer], tmp_path: Path
+) -> None:
+    invented = finding("logs:checkout", "aliens did it", None)
+    failing = scripts(
+        logs=[calls("no_such_tool"), invented, invented],
+        Conclusion=[conclusion(evidence_ids=["E1"])],
+    )
+    state = await Orchestrator(TeamLLM(failing), servers, tmp_path).start(INCIDENT)
+    text = shown(tmp_path, state.id)
+    assert "tool no_such_tool {}" in text and "(1 failed)" in text
+    assert "PROBLEM: These excerpts are not in any tool result" in text
+    assert "FAILED: Invalid answer after one correction" in text
+    assert "not analyzed: logs" in text
+
+
+async def test_resumed_investigation_keeps_the_first_trace(
+    servers: dict[AgentName, MCPServer], tmp_path: Path
+) -> None:
+    broken = TeamLLM(scripts(Conclusion=[LLMError("down")]))
+    with pytest.raises(InvestigationError):
+        await Orchestrator(broken, servers, tmp_path).start(INCIDENT)
+    [run_id] = os.listdir(tmp_path)
+    assert "STOPPED: InvestigationError" in shown(tmp_path, run_id)
+    llm = TeamLLM({"Conclusion": [conclusion()]})
+    await Orchestrator(llm, servers, tmp_path).resume(run_id)
+    text = shown(tmp_path, run_id)
+    assert text.count(f"INVESTIGATION {run_id}") == 2
+    assert text.index("STOPPED") < text.index("CONCLUSION (90%)")

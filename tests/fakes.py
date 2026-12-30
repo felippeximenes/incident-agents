@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from incident_agents.llm.base import AssistantMessage, Message, ToolCall, ToolSpec, Usage
 
 USAGE = Usage(input_tokens=100, output_tokens=10)
+MODEL = "gpt-6-luna"  # So that the traces have a cost.
 
 Reply = AssistantMessage | Exception
 
@@ -57,9 +58,9 @@ class TeamLLM:
 
 def calls(tool: str, **arguments: str) -> AssistantMessage:
     call = ToolCall(id="call_1", name=tool, arguments=json.dumps(arguments))
-    return AssistantMessage(tool_calls=[call], usage=USAGE)
+    return AssistantMessage(tool_calls=[call], usage=USAGE, model=MODEL)
 
 
 def answers(content: str | dict[str, object]) -> AssistantMessage:
     text = content if isinstance(content, str) else json.dumps(content)
-    return AssistantMessage(text=text, usage=USAGE)
+    return AssistantMessage(text=text, usage=USAGE, model=MODEL)
