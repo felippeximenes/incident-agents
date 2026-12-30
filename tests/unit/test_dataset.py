@@ -4,7 +4,7 @@ import hashlib
 import json
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -13,8 +13,8 @@ from evals.schema import Case, KnowledgeEvidence, LogEvidence, MetricEvidence, l
 from scripts.generate_data import DEFAULT_SEED, generate, simulate
 from scripts.scenarios import SCENARIOS
 from scripts.simulation import MINUTES_BEFORE, Simulation
+from servers.knowledge_server.documents import load_documents
 
-KNOWLEDGE_DIR = Path(__file__).parents[2] / "knowledge"
 CASES = load_cases()
 CASE_IDS = [case.id for case in CASES]
 SIMULATIONS = dict(zip(CASE_IDS, simulate(DEFAULT_SEED), strict=True))
@@ -50,11 +50,6 @@ def metric_points(
 ) -> list[tuple[datetime, float]]:
     series = simulation.metrics[service, metric]
     return [(simulation.start + timedelta(minutes=i), value) for i, value in enumerate(series)]
-
-
-def front_matter(path: Path) -> dict[str, str]:
-    header = path.read_text(encoding="utf-8").split("---\n")[1]
-    return dict(line.split(": ", 1) for line in header.splitlines())
 
 
 def test_same_seed_gives_the_same_known_dataset(tmp_path: Path) -> None:
@@ -135,14 +130,13 @@ def test_only_the_unexplained_incident_has_no_root_cause() -> None:
     assert [case.id for case in CASES if case.root_cause is None] == [SYMPTOM_ONLY]
 
 
-def test_knowledge_base_has_source_dates_and_covers_the_cases() -> None:
-    documents = {path.stem: front_matter(path) for path in KNOWLEDGE_DIR.rglob("*.md")}
-    types = [document["type"] for document in documents.values()]
+def test_knowledge_base_covers_the_cases_without_leaking_them() -> None:
+    documents = {document.doc_id: document for document in load_documents()}
+    types = [document.type for document in documents.values()]
     assert (types.count("runbook"), types.count("postmortem")) == (10, 5)
     for document in documents.values():
-        assert document["title"] and document["services"]
         # Knowledge written after the incidents would leak the answers.
-        assert date.fromisoformat(document["date"]) < SCENARIOS[0].onset.date()
+        assert document.date < SCENARIOS[0].onset.date()
     for case in CASES:
         for evidence in case.expected_evidence:
             if isinstance(evidence, KnowledgeEvidence):
@@ -150,7 +144,7 @@ def test_knowledge_base_has_source_dates_and_covers_the_cases() -> None:
 
 
 def test_one_runbook_is_outdated_on_purpose() -> None:
-    old = front_matter(KNOWLEDGE_DIR / "runbooks" / "runbook-checkout-database-errors.md")
-    current = front_matter(KNOWLEDGE_DIR / "runbooks" / "runbook-db-connection-pool.md")
-    assert date.fromisoformat(old["date"]).year == 2023
-    assert old["date"] < current["date"]
+    documents = {document.doc_id: document for document in load_documents()}
+    old = documents["runbook-checkout-database-errors"]
+    assert old.date.year == 2023
+    assert old.date < documents["runbook-db-connection-pool"].date

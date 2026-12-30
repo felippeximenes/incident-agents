@@ -1,0 +1,9 @@
+{
+  "01_db_pool_exhausted": "checkout returns 500, could not acquire database connection, active=50 max=50, a job is holding connections",
+  "02_inventory_memory_leak": "inventory container killed with exit code 137 and restarted, memory was growing for hours",
+  "03_payments_missing_config": "payments does not start after a new version, required environment variable is missing",
+  "04_tls_certificate_expired": "payments cannot connect to the external gateway since midnight, TLS handshake failed, notAfter in the past",
+  "05_shipping_api_timeout": "checkout is slow waiting for shipping quotes from an external host, all workers busy",
+  "portuguese": "o disco do banco de dados encheu e os pedidos não são gravados",
+  "unrelated": "best recipe for chocolate cake"
+}

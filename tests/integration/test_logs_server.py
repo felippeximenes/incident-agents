@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 from mcp import Client, StdioServerParameters
 from mcp.server import MCPServer
-from mcp.types import CallToolResult, TextResourceContents
+from mcp.types import TextResourceContents
+from mcp_helpers import call_error, call_ok
 
 from evals.schema import Case, LogEvidence, load_cases
 from scripts.simulation import SERVICES
@@ -27,24 +28,6 @@ CHECKOUT_OUTAGE = {
 @pytest.fixture(scope="module")
 def server(data_dir: Path) -> MCPServer:
     return create_server(data_dir / "logs")
-
-
-async def call(server: MCPServer, tool: str, arguments: dict[str, Any]) -> CallToolResult:
-    async with Client(server) as client:
-        return await client.call_tool(tool, arguments)
-
-
-async def call_ok(server: MCPServer, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    result = await call(server, tool, arguments)
-    assert not result.is_error, result.content
-    assert isinstance(result.structured_content, dict)
-    return result.structured_content
-
-
-async def call_error(server: MCPServer, tool: str, arguments: dict[str, Any]) -> str:
-    result = await call(server, tool, arguments)
-    assert result.is_error
-    return " ".join(block.text for block in result.content if block.type == "text")
 
 
 async def test_client_discovers_described_read_only_tools(server: MCPServer) -> None:

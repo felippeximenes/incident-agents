@@ -11,6 +11,11 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Throwaway database of this run. Not a secret.
+      POSTGRES_USER: incident
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: incident_agents
     steps:
       # Actions are pinned by commit SHA because tags can be moved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,4 +27,6 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      # Same database definition used locally, so CI also checks docker-compose.yml.
+      - run: docker compose up -d --wait
       - run: uv run pytest

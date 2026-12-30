@@ -4,7 +4,7 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 3. A single agent investigates incidents through the logs MCP server. The other agents and the orchestrator are not implemented yet.
+**Status:** Phase 4. The three MCP servers work, and a single agent investigates incidents through the logs. The other agents and the orchestrator are not implemented yet.
 
 ## Development
 
@@ -54,11 +54,19 @@ The Logs Agent chooses which tools to call, reads the results and returns a vali
 
 `uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the paid tests.
 
-## Database
+## Metrics and knowledge MCP servers
 
-Postgres with pgvector is not used by the code yet. To start it, with Docker installed:
+- `servers/metrics_server` returns metrics over time and detects when one leaves its normal range, compared with the period just before.
+- `servers/knowledge_server` searches the runbooks and postmortems by meaning, using OpenAI embeddings stored in PostgreSQL with pgvector. Every result has its source and date.
+
+The knowledge server needs Docker and the `.env` file. Start the database and load the documents once:
 
 ```powershell
-Copy-Item .env.example .env
 docker compose up -d
+uv run python -m scripts.ingest_knowledge
+uv run python -m scripts.demo_metrics_and_knowledge
 ```
+
+If port 5432 is in use, change `POSTGRES_PORT` in `.env`.
+
+Tests use real embeddings recorded in `tests/recordings`, so they need no key. Without Postgres, the knowledge tests are skipped locally, but never in CI.

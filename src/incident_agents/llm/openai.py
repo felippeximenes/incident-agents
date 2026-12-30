@@ -2,11 +2,12 @@
 
 from typing import Any, cast
 
-from openai import AsyncOpenAI, OpenAIError
+from openai import AsyncOpenAI, OpenAI, OpenAIError
 from openai.types.responses import Response, ResponseInputParam, ToolParam
 from pydantic import BaseModel
 
 from incident_agents.llm.base import (
+    EMBEDDING_DIMENSIONS,
     AssistantMessage,
     LLMError,
     Message,
@@ -18,6 +19,7 @@ from incident_agents.llm.base import (
 )
 
 MAX_OUTPUT_TOKENS = 8_000
+EMBEDDING_MODEL = "text-embedding-3-small"
 
 
 class OpenAILLM:
@@ -55,6 +57,20 @@ class OpenAILLM:
         except OpenAIError as error:
             raise LLMError(f"OpenAI request failed: {_describe(error)}") from error
         return _to_message(response)
+
+
+class OpenAIEmbedder:
+    def __init__(self, client: OpenAI) -> None:
+        self._client = client
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        try:
+            response = self._client.embeddings.create(
+                model=EMBEDDING_MODEL, input=texts, dimensions=EMBEDDING_DIMENSIONS
+            )
+        except OpenAIError as error:
+            raise LLMError(f"OpenAI request failed: {_describe(error)}") from error
+        return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
 
 
 def _describe(error: OpenAIError) -> str:

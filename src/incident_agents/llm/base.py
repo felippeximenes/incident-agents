@@ -4,6 +4,9 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
+# Fewer dimensions than the default 1536 make smaller vectors, with little loss for short texts.
+EMBEDDING_DIMENSIONS = 512
+
 
 class LLMError(Exception):
     """The model gave no usable answer: API failure, refusal or cut-off response."""
@@ -69,4 +72,10 @@ class LLM(Protocol):
         output_type: type[BaseModel],
     ) -> AssistantMessage:
         """One turn. The model either calls tools or answers with JSON for output_type."""
+        ...
+
+
+class Embedder(Protocol):
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Turn each text into a vector. Texts with similar meaning get nearby vectors."""
         ...

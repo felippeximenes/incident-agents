@@ -10,20 +10,15 @@ from typing import Annotated
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, BaseModel, Field
 
+from servers.common import NO_DATA, READ_ONLY, End, Start, check_known, check_window
 from servers.logs_server.store import ErrorGroup, Level, LogEntry, LogStore
 
 MAX_ENTRIES = 100
 MAX_GROUPS = 20
-READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
 Service = Annotated[str, Field(description="Service name, as returned by list_services.")]
-Start = Annotated[
-    AwareDatetime, Field(description="Start of the window, e.g. 2026-03-02T14:00:00Z.")
-]
-End = Annotated[AwareDatetime, Field(description="End of the window, not included.")]
 
 
 class SearchResult(BaseModel):
@@ -48,16 +43,12 @@ def create_server(log_dir: Path) -> MCPServer:
 
     def available_services() -> list[str]:
         if not store.services:
-            raise ToolError("No logs found. Run: uv run python -m scripts.generate_data")
+            raise ToolError(NO_DATA)
         return store.services
 
     def check(service: str, start: AwareDatetime, end: AwareDatetime) -> None:
-        """Fail with a message that lets the agent correct its own call."""
-        services = available_services()
-        if service not in services:
-            raise ToolError(f"Unknown service '{service}'. Available: {', '.join(services)}")
-        if start >= end:
-            raise ToolError("start must be before end")
+        check_known("service", service, available_services())
+        check_window(start, end)
 
     @server.tool(annotations=READ_ONLY)
     def list_services() -> list[str]:

@@ -43,4 +43,6 @@ uv run python -m scripts.demo_logs_server   # conversa de exemplo com o logs-ser
 uv run incident-agents investigate "..."   # LLM real, pago
 uv run pytest -m llm   # LLM real, manual
 docker compose up -d   # Postgres com pgvector, precisa do .env
+uv run python -m scripts.ingest_knowledge    # carrega os documentos no banco, pago
+uv run python -m scripts.record_embeddings   # regrava os embeddings dos testes, pago
 ```
