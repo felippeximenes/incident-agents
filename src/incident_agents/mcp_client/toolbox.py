@@ -8,17 +8,14 @@ from contextlib import asynccontextmanager
 from mcp import Client, MCPError, StdioServerParameters
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
-from pydantic import BaseModel
 
 from incident_agents.llm.base import ToolCall, ToolSpec
+from incident_agents.state import ToolOutcome
 
 CALL_TIMEOUT_S = 30
 MAX_RESULT_CHARS = 20_000
 
-
-class ToolOutcome(BaseModel):
-    text: str
-    is_error: bool
+Server = MCPServer | StdioServerParameters
 
 
 class Toolbox:
@@ -50,7 +47,7 @@ class Toolbox:
 
 
 @asynccontextmanager
-async def connect(server: MCPServer | StdioServerParameters) -> AsyncIterator[Toolbox]:
+async def connect(server: Server) -> AsyncIterator[Toolbox]:
     async with Client(server) as client:
         listed = await client.list_tools()
         yield Toolbox(

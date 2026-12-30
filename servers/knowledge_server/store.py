@@ -9,11 +9,12 @@ from pydantic import BaseModel, Field
 from incident_agents.llm.base import EMBEDDING_DIMENSIONS, Embedder
 from servers.knowledge_server.documents import DocType, Document, split
 
+# Never DROP here: with a search_path of two schemas, DROP falls through to the second one when the
+# first is empty, and deletes the tables of someone else.
 # No vector index: with a few dozen chunks, comparing all of them is exact and fast.
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
-DROP TABLE IF EXISTS chunks, documents;
-CREATE TABLE documents (
+CREATE TABLE IF NOT EXISTS documents (
     doc_id text PRIMARY KEY,
     title text NOT NULL,
     type text NOT NULL,
@@ -21,13 +22,14 @@ CREATE TABLE documents (
     services text[] NOT NULL,
     content text NOT NULL
 );
-CREATE TABLE chunks (
+CREATE TABLE IF NOT EXISTS chunks (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     doc_id text NOT NULL REFERENCES documents,
     heading text NOT NULL,
     content text NOT NULL,
     embedding vector({EMBEDDING_DIMENSIONS}) NOT NULL
 );
+TRUNCATE chunks, documents;
 """
 
 # <=> is the cosine distance of pgvector. The inner query keeps the best chunk of each

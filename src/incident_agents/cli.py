@@ -8,18 +8,26 @@ import typer
 from mcp import StdioServerParameters
 from openai import AsyncOpenAI
 
-from incident_agents.agents.base import AgentResult, ToolStep
-from incident_agents.agents.logs import investigate_logs
 from incident_agents.config import PROJECT_ROOT, ConfigError, Settings, load_settings
 from incident_agents.llm.openai import OpenAILLM
-from incident_agents.mcp_client.toolbox import connect
+from incident_agents.orchestrator.report import to_markdown
+from incident_agents.orchestrator.runner import InvestigationError, OnEvent, Orchestrator
+from incident_agents.state import AgentName, InvestigationState
 
 PREVIEW_CHARS = 300
 LLM_TIMEOUT_S = 90
+RUNS_DIR = PROJECT_ROOT / "runs"
 
-LOGS_SERVER = StdioServerParameters(
-    command=sys.executable, args=["-m", "servers.logs_server"], cwd=PROJECT_ROOT
-)
+
+def stdio_server(module: str) -> StdioServerParameters:
+    return StdioServerParameters(command=sys.executable, args=["-m", module], cwd=PROJECT_ROOT)
+
+
+SERVERS: dict[AgentName, StdioServerParameters] = {
+    "logs": stdio_server("servers.logs_server"),
+    "metrics": stdio_server("servers.metrics_server"),
+    "knowledge": stdio_server("servers.knowledge_server"),
+}
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -33,50 +41,46 @@ def main() -> None:
 def investigate(
     incident: Annotated[str, typer.Argument(help="What happened, with date and time in UTC.")],
 ) -> None:
-    """Investigate an incident with the Logs Agent. Calls the paid OpenAI API."""
+    """Investigate an incident with all the agents. Calls the paid OpenAI API."""
+    _run(incident=incident)
+
+
+@app.command()
+def resume(
+    run_id: Annotated[str, typer.Argument(help="Folder name of the investigation in runs/.")],
+) -> None:
+    """Continue an investigation that stopped, without repeating the finished work."""
+    _run(run_id=run_id)
+
+
+def _run(incident: str = "", run_id: str = "") -> None:
     try:
-        settings = load_settings()
-    except ConfigError as error:
+        state = asyncio.run(run_investigation(load_settings(), incident, run_id, _print_event))
+    except (ConfigError, InvestigationError) as error:
         typer.echo(f"Error: {error}", err=True)
-        raise typer.Exit(2) from error
-    result = asyncio.run(_investigate(settings, incident))
-    _print_result(result)
-    if result.finding is None:
-        raise typer.Exit(1)
-
-
-async def _investigate(settings: Settings, incident: str) -> AgentResult:
-    key = settings.openai_api_key.get_secret_value()
-    async with (
-        AsyncOpenAI(api_key=key, timeout=LLM_TIMEOUT_S) as client,
-        connect(LOGS_SERVER) as toolbox,
-    ):
-        llm = OpenAILLM(client, settings.openai_model)
-        return await investigate_logs(llm, toolbox, incident, on_step=_print_step)
-
-
-def _print_step(step: ToolStep) -> None:
-    text = step.outcome.text
-    preview = text if len(text) <= PREVIEW_CHARS else f"{text[:PREVIEW_CHARS]}..."
-    typer.echo(f"\nAGENT  > {step.call.name} {step.call.arguments}")
-    typer.echo(f"SERVER < {'error: ' if step.outcome.is_error else ''}{preview}")
-
-
-def _print_result(result: AgentResult) -> None:
-    if result.finding is None:
-        typer.echo(f"\nNO FINDING: {result.failure}")
-    else:
-        finding = result.finding
-        typer.echo(f"\nHYPOTHESIS ({finding.confidence:.0%} confidence)\n{finding.hypothesis}")
-        typer.echo("\nEVIDENCE")
-        for evidence in finding.evidence:
-            when = evidence.timestamp.isoformat() if evidence.timestamp else "no time"
-            typer.echo(f"- [{evidence.source}, {when}] {evidence.excerpt}")
-        typer.echo("\nOPEN QUESTIONS")
-        for question in finding.open_questions:
-            typer.echo(f"- {question}")
-    usage = result.usage
+        raise typer.Exit(1) from error
+    assert state.report is not None
+    typer.echo(f"\n{to_markdown(state.report)}")
+    usage = state.usage
     typer.echo(
-        f"\n{len(result.steps)} tool calls, {usage.input_tokens} input tokens "
+        f"Saved in runs/{state.id}. {usage.input_tokens} input tokens "
         f"({usage.cached_input_tokens} cached), {usage.output_tokens} output tokens"
     )
+
+
+async def run_investigation(
+    settings: Settings, incident: str, run_id: str, on_event: OnEvent
+) -> InvestigationState:
+    key = settings.openai_api_key.get_secret_value()
+    async with AsyncOpenAI(api_key=key, timeout=LLM_TIMEOUT_S) as client:
+        llm = OpenAILLM(client, settings.openai_model)
+        orchestrator = Orchestrator(llm, SERVERS, RUNS_DIR, on_event)
+        if run_id:
+            return await orchestrator.resume(run_id)
+        return await orchestrator.start(incident)
+
+
+def _print_event(who: str, what: str) -> None:
+    text = " ".join(what.split())
+    preview = text if len(text) <= PREVIEW_CHARS else f"{text[:PREVIEW_CHARS]}..."
+    typer.echo(f"[{who}] {preview}")

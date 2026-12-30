@@ -1,59 +1,70 @@
 """The agent loop: think, call tools, read the results, repeat, conclude."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
 
-from incident_agents.llm.base import (
-    LLM,
-    LLMError,
-    Message,
-    ToolCall,
-    ToolResult,
-    Usage,
-    UserMessage,
-)
-from incident_agents.mcp_client.toolbox import Toolbox, ToolOutcome
-from incident_agents.state import Finding
+from incident_agents.llm.base import LLM, LLMError, Message, ToolResult, UserMessage
+from incident_agents.mcp_client.toolbox import Toolbox
+from incident_agents.state import AgentName, AgentResult, Finding, ToolStep
 
-
-class ToolStep(BaseModel):
-    call: ToolCall
-    outcome: ToolOutcome
-
-
-class AgentResult(BaseModel):
-    """Either a finding or the reason why there is none. A failure is reported, not hidden."""
-
-    finding: Finding | None = None
-    failure: str | None = None
-    steps: list[ToolStep] = []
-    usage: Usage = Usage()
-
+MAX_ROUNDS = 8
 
 OnStep = Callable[[ToolStep], None]
 
 
-async def run_agent(
+@dataclass(frozen=True)
+class Specialist:
+    name: AgentName
+    description: str  # Read by the orchestrator to decide what to ask.
+    system_prompt: str
+    # Compares a finding with the tool results. Returns what is wrong, or None.
+    check: Callable[[Finding, list[ToolStep]], str | None]
+
+
+async def investigate(
+    specialist: Specialist,
     llm: LLM,
     toolbox: Toolbox,
+    task: str,
+    on_step: OnStep = lambda _step: None,
+) -> AgentResult[Finding]:
+    return await run_agent(
+        llm,
+        system=specialist.system_prompt,
+        task=task,
+        output_type=Finding,
+        check=specialist.check,
+        toolbox=toolbox,
+        max_rounds=MAX_ROUNDS,
+        on_step=on_step,
+    )
+
+
+async def run_agent[T: BaseModel](
+    llm: LLM,
     *,
     system: str,
     task: str,
-    max_rounds: int,
+    output_type: type[T],
+    check: Callable[[T, list[ToolStep]], str | None],
+    toolbox: Toolbox | None = None,
+    max_rounds: int = 0,
     on_step: OnStep = lambda _step: None,
-) -> AgentResult:
+) -> AgentResult[T]:
     """Run until the model concludes. It may ask for tools in at most max_rounds turns."""
     messages: list[Message] = [UserMessage(text=task)]
-    result = AgentResult()
+    result = AgentResult[T]()
     rounds = 0
     repairing = False
     while True:
         # Without tools on offer, the model can only answer.
-        tools = [] if repairing or rounds == max_rounds else toolbox.tools
+        may_use_tools = toolbox is not None and not repairing and rounds < max_rounds
+        tools = toolbox.tools if toolbox and may_use_tools else []
         try:
             reply = await llm.complete(
-                system=system, messages=messages, tools=tools, output_type=Finding
+                system=system, messages=messages, tools=tools, output_type=output_type
             )
         except LLMError as error:
             result.failure = str(error)
@@ -61,7 +72,7 @@ async def run_agent(
         result.usage += reply.usage
         messages.append(reply)
 
-        if reply.tool_calls and tools:
+        if reply.tool_calls and toolbox and may_use_tools:
             rounds += 1
             for call in reply.tool_calls:
                 step = ToolStep(call=call, outcome=await toolbox.call(call))
@@ -75,34 +86,15 @@ async def run_agent(
             continue
 
         try:
-            finding = Finding.model_validate_json(reply.text)
-            problem = _unsupported_evidence(finding, result.steps)
+            output = output_type.model_validate_json(reply.text)
+            problem = check(output, result.steps)
         except ValidationError as error:
             problem = str(error)
         if not problem:
-            result.finding = finding
+            result.output = output
             return result
         if repairing:
             result.failure = f"Invalid answer after one correction: {problem}"
             return result
         repairing = True
         messages.append(UserMessage(text=f"Your answer is invalid. Correct it.\n{problem}"))
-
-
-def _unsupported_evidence(finding: Finding, steps: list[ToolStep]) -> str | None:
-    """Catch invented evidence: every excerpt must exist in something a tool returned."""
-    seen = [_plain(step.outcome.text) for step in steps if not step.outcome.is_error]
-    missing = [
-        evidence.excerpt
-        for evidence in finding.evidence
-        if not evidence.excerpt.strip()
-        or not any(_plain(evidence.excerpt) in text for text in seen)
-    ]
-    if not missing:
-        return None
-    return "These excerpts are not in any tool result, copy them exactly: " + " | ".join(missing)
-
-
-def _plain(text: str) -> str:
-    """Ignore JSON escaping and spacing, which say nothing about the content."""
-    return " ".join(text.replace("\\", "").split())

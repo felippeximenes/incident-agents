@@ -131,11 +131,22 @@ async def test_ingesting_twice_does_not_duplicate(store: KnowledgeStore, conninf
     assert chunks == sum(len(split(document)) for document in load_documents())
 
 
+def test_ingesting_in_an_empty_schema_keeps_the_others(
+    store: KnowledgeStore, conninfo: str
+) -> None:
+    with psycopg.connect(conninfo) as connection:
+        connection.execute("DROP SCHEMA IF EXISTS knowledge_empty_test CASCADE")
+        connection.execute("CREATE SCHEMA knowledge_empty_test")
+    both = f"{conninfo} options='-c search_path=knowledge_empty_test,knowledge_test,public'"
+    KnowledgeStore(both, RecordedEmbedder()).ingest(load_documents()[:1])
+    with psycopg.connect(conninfo) as connection:
+        connection.execute("DROP SCHEMA knowledge_empty_test CASCADE")
+    assert store.get(load_documents()[-1].doc_id)
+
+
 async def test_setup_problems_explain_the_fix(conninfo: str) -> None:
     arguments = {"query": QUERIES["unrelated"]}
-    empty = KnowledgeStore(
-        f"{conninfo} options='-c search_path=nothing,public'", RecordedEmbedder()
-    )
+    empty = KnowledgeStore(f"{conninfo} options='-c search_path=nothing'", RecordedEmbedder())
     message = await call_error(create_server(empty), "search_knowledge", arguments)
     assert "scripts.ingest_knowledge" in message
 

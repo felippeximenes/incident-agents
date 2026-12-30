@@ -1,28 +1,23 @@
-"""Paid tests against the real model. Run on request: uv run pytest -m llm"""
+"""Paid tests: the ten cases against the real model. Run on request: uv run pytest -m llm
 
-from pathlib import Path
+Needs OPENAI_API_KEY, generated data, and Postgres with the knowledge base ingested. The reports
+stay in runs/. Whether each root cause is right is measured by the evaluation, not here.
+"""
 
 import pytest
-from openai import AsyncOpenAI
 
-from evals.schema import load_cases
-from incident_agents.agents.logs import investigate_logs
+from evals.schema import Case, load_cases
+from incident_agents.cli import run_investigation
 from incident_agents.config import load_settings
-from incident_agents.llm.openai import OpenAILLM
-from incident_agents.mcp_client.toolbox import connect
-from servers.logs_server.server import create_server
 
 
 @pytest.mark.llm
 @pytest.mark.anyio
-async def test_logs_agent_solves_the_first_case(data_dir: Path) -> None:
-    settings = load_settings()
-    case = load_cases()[0]
-    async with (
-        AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value()) as client,
-        connect(create_server(data_dir / "logs")) as toolbox,
-    ):
-        llm = OpenAILLM(client, settings.openai_model)
-        result = await investigate_logs(llm, toolbox, case.description)
-    assert result.finding is not None, result.failure
-    assert any("pool" in evidence.excerpt for evidence in result.finding.evidence)
+@pytest.mark.parametrize("case", load_cases(), ids=lambda case: case.id)
+async def test_case_ends_with_a_valid_report(case: Case) -> None:
+    state = await run_investigation(load_settings(), case.description, "", lambda *_: None)
+    report = state.report
+    assert report is not None
+    assert report.gaps == []
+    if case.root_cause is None:
+        assert report.root_cause is None

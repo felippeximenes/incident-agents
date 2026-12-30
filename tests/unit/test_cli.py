@@ -2,9 +2,22 @@ import pytest
 from typer.testing import CliRunner
 
 from incident_agents import cli
-from incident_agents.agents.base import AgentResult
 from incident_agents.config import ConfigError, Settings
-from incident_agents.state import Finding
+from incident_agents.orchestrator.runner import InvestigationError, OnEvent
+from incident_agents.state import IncidentReport, InvestigationState
+
+SETTINGS = Settings.model_validate({"openai_api_key": "fake", "openai_model": "fake"})
+REPORT = IncidentReport(
+    incident="checkout is down",
+    root_cause=None,
+    confidence=0.2,
+    reasoning="Nothing found",
+    evidence=[],
+    timeline=[],
+    actions=[],
+    unconfirmed=["Everything"],
+    gaps=[],
+)
 
 
 def test_missing_key_is_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -13,34 +26,32 @@ def test_missing_key_is_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(cli, "load_settings", fail)
     result = CliRunner().invoke(cli.app, ["investigate", "checkout is down"])
-    assert result.exit_code == 2
+    assert result.exit_code == 1
     assert "OPENAI_API_KEY is empty" in result.output
 
 
-@pytest.mark.parametrize(
-    ("agent_result", "exit_code", "expected"),
-    [
-        (
-            AgentResult(
-                finding=Finding(
-                    hypothesis="Pool", confidence=0.9, evidence=[], open_questions=["Why?"]
-                )
-            ),
-            0,
-            "90% confidence",
-        ),
-        (AgentResult(failure="model refused"), 1, "NO FINDING: model refused"),
-    ],
-)
-def test_prints_the_finding_or_the_failure(
-    monkeypatch: pytest.MonkeyPatch, agent_result: AgentResult, exit_code: int, expected: str
-) -> None:
-    async def investigate(_settings: Settings, _incident: str) -> AgentResult:
-        return agent_result
+def test_prints_the_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def run(_s: Settings, incident: str, run_id: str, on_event: OnEvent) -> object:
+        assert (incident, run_id) == ("checkout is down", "")
+        on_event("logs", "searching\nnow")
+        return InvestigationState(id="abc", incident=incident, report=REPORT)
 
-    settings = Settings.model_validate({"openai_api_key": "fake", "openai_model": "fake"})
-    monkeypatch.setattr(cli, "load_settings", lambda: settings)
-    monkeypatch.setattr(cli, "_investigate", investigate)
+    monkeypatch.setattr(cli, "load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(cli, "run_investigation", run)
     result = CliRunner().invoke(cli.app, ["investigate", "checkout is down"])
-    assert result.exit_code == exit_code
-    assert expected in result.output
+    assert result.exit_code == 0
+    assert "[logs] searching now" in result.output
+    assert "Not confirmed." in result.output
+    assert "runs/abc" in result.output
+
+
+def test_failure_says_which_run_to_resume(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def run(_s: Settings, incident: str, run_id: str, _on_event: OnEvent) -> object:
+        assert (incident, run_id) == ("", "abc")
+        raise InvestigationError("down (investigation abc)")
+
+    monkeypatch.setattr(cli, "load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(cli, "run_investigation", run)
+    result = CliRunner().invoke(cli.app, ["resume", "abc"])
+    assert result.exit_code == 1
+    assert "investigation abc" in result.output

@@ -4,7 +4,7 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 4. The three MCP servers work, and a single agent investigates incidents through the logs. The other agents and the orchestrator are not implemented yet.
+**Status:** Phase 5. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end. Traces, cost reports and a measured evaluation are not implemented yet.
 
 ## Development
 
@@ -42,24 +42,12 @@ To explore it in the browser with the [MCP Inspector](https://github.com/modelco
 npx @modelcontextprotocol/inspector@2.21.0 uv run python -m servers.logs_server
 ```
 
-## Investigate an incident
-
-Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. This calls the paid OpenAI API.
-
-```powershell
-uv run incident-agents investigate "Checkout returns error 500 since 14:05 UTC on 2026-03-02"
-```
-
-The Logs Agent chooses which tools to call, reads the results and returns a validated finding. Every evidence excerpt must exist in a tool result, so invented evidence is rejected.
-
-`uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the paid tests.
-
 ## Metrics and knowledge MCP servers
 
 - `servers/metrics_server` returns metrics over time and detects when one leaves its normal range, compared with the period just before.
 - `servers/knowledge_server` searches the runbooks and postmortems by meaning, using OpenAI embeddings stored in PostgreSQL with pgvector. Every result has its source and date.
 
-The knowledge server needs Docker and the `.env` file. Start the database and load the documents once:
+The knowledge server needs Docker and a `.env` file: copy `.env.example` and set `OPENAI_API_KEY`. Start the database and load the documents once:
 
 ```powershell
 docker compose up -d
@@ -70,3 +58,37 @@ uv run python -m scripts.demo_metrics_and_knowledge
 If port 5432 is in use, change `POSTGRES_PORT` in `.env`.
 
 Tests use real embeddings recorded in `tests/recordings`, so they need no key. Without Postgres, the knowledge tests are skipped locally, but never in CI.
+
+## Investigate an incident
+
+Needs the generated data and the knowledge base of the sections above, and calls the paid OpenAI API.
+
+```powershell
+uv run incident-agents investigate "Checkout returns error 500 since 14:05 UTC on 2026-03-02"
+```
+
+```mermaid
+flowchart LR
+    I[Incident] --> P[Orchestrator: plan]
+    P --> L[Logs Agent] & M[Metrics Agent]
+    L & M --> K[Knowledge Agent]
+    K --> R[Orchestrator: review]
+    R -->|weak findings, once| L & M
+    R --> C[Orchestrator: conclude]
+    C --> F[Report]
+```
+
+1. The orchestrator plans which specialist answers which question. It never sees raw data.
+2. Independent specialists run in parallel, each with the tools of its own MCP server. The diagram shows the usual order, but the plan decides it.
+3. The orchestrator reviews the findings and may ask one more round of questions.
+4. It writes the conclusion, or answers "not confirmed" when the evidence is not enough.
+
+The model decides what to investigate, and the code checks it: quoted log lines, numbers and timestamps must exist in a tool result, and the conclusion can only cite evidence and documents that the team really found. The code builds the timeline from that evidence. If one agent fails, the others continue and the report lists what was not analyzed.
+
+Each investigation is saved in `runs/<id>/` as `state.json` and `report.md` after every step. If it stops halfway, continue without repeating the finished work:
+
+```powershell
+uv run incident-agents resume <id>
+```
+
+`uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the 10 incidents against the paid API.
