@@ -39,8 +39,11 @@ Review the findings. Ask follow-up questions only when they could change the con
 - only symptoms were found, and nobody looked for what triggered them;
 - a specialist failed and its part is essential.
 Do not ask for more proof of a cause that already explains the incident, and do not repeat a
-question that was answered. This is the last round. If the findings are sufficient, or if
-everything relevant was checked and nothing explains the incident, return no follow-ups.
+question that was answered. Logs and metrics rarely state that one thing caused another. When the
+logs name what misbehaved, before or together with the symptom, and no other explanation
+competes with it, the trigger is found: do not ask whether it was enough to cause the incident.
+This is the last round. If the findings are sufficient, or if everything relevant was checked and
+nothing explains the incident, return no follow-ups.
 """
 
 CONCLUDE = """
@@ -49,7 +52,12 @@ Write the conclusion of the investigation.
   Name the job, version, host, event or resource involved.
 - What counts as a root cause: something specific in the logs or metrics that explains the
   symptom, starts before or together with it, and is not contradicted. Absolute proof is not
-  needed. Put the remaining doubts in unconfirmed.
+  needed, and a search that found nothing more does not weaken what was found.
+- A resource that ran out is a symptom. The cause is what used it up or never released it, when
+  the logs name it.
+- State the most likely cause plainly, as one chain from the trigger to the symptom. Do not call it
+  plausible, possible or a contributor. Your doubts belong in confidence and unconfirmed, never in
+  root_cause.
 - If the findings show nothing of that kind, root_cause must be null and confidence below
   {threshold}. Generic errors and abnormal symptoms are not a cause, and neither is a component
   that merely reports them. An honest "not confirmed" is better than a guess.
