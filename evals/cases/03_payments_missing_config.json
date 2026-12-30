@@ -1,0 +1,37 @@
+{
+  "id": "03_payments_missing_config",
+  "title": "Payments deploy missing an environment variable",
+  "description": "No payment has gone through since 16:20 UTC on 2026-03-04. Checkout shows a payment error to every customer.",
+  "window": {
+    "start": "2026-03-04T16:00:00Z",
+    "end": "2026-03-04T17:20:00Z"
+  },
+  "root_cause": "Payments version 2.14.0 was deployed without the required environment variable PAYMENT_GATEWAY_URL, so the service cannot start.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "payments",
+      "contains": "deploy started version=2.14.0"
+    },
+    {
+      "source": "logs",
+      "service": "payments",
+      "contains": "missing required environment variable PAYMENT_GATEWAY_URL"
+    },
+    {
+      "source": "metrics",
+      "service": "payments",
+      "metric": "error_rate_percent",
+      "reaches": 90
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-failed-deploy"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

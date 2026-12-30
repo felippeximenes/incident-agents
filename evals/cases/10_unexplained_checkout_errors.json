@@ -1,0 +1,28 @@
+{
+  "id": "10_unexplained_checkout_errors",
+  "title": "Checkout errors without an identifiable cause",
+  "description": "Checkout had a burst of errors at 15:45 UTC on 2026-03-11 that went away by itself after about 25 minutes. What happened?",
+  "window": {
+    "start": "2026-03-11T15:15:00Z",
+    "end": "2026-03-11T16:45:00Z"
+  },
+  "root_cause": null,
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "checkout",
+      "contains": "request failed: internal error"
+    },
+    {
+      "source": "metrics",
+      "service": "checkout",
+      "metric": "error_rate_percent",
+      "reaches": 8
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

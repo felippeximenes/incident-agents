@@ -1,0 +1,32 @@
+{
+  "id": "04_tls_certificate_expired",
+  "title": "External payment gateway certificate expired",
+  "description": "Card payments started failing at midnight UTC on 2026-03-05. Nobody deployed anything.",
+  "window": {
+    "start": "2026-03-04T23:30:00Z",
+    "end": "2026-03-05T01:00:00Z"
+  },
+  "root_cause": "The TLS certificate of the external payment gateway api.paygate.example expired at 2026-03-05T00:00:00Z, so payments cannot connect to it.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "payments",
+      "contains": "certificate has expired"
+    },
+    {
+      "source": "metrics",
+      "service": "payments",
+      "metric": "error_rate_percent",
+      "reaches": 90
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-tls-certificate"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

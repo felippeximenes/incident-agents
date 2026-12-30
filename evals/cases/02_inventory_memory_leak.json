@@ -1,0 +1,37 @@
+{
+  "id": "02_inventory_memory_leak",
+  "title": "Inventory memory leak ends in OOM kills",
+  "description": "Stock lookups failed for about two minutes at 09:40 UTC on 2026-03-03, recovered, and failed again around 10:20.",
+  "window": {
+    "start": "2026-03-03T07:00:00Z",
+    "end": "2026-03-03T10:40:00Z"
+  },
+  "root_cause": "A memory leak in inventory: the stock cache grows without evicting entries until the container is killed for running out of memory.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "inventory",
+      "contains": "reason=OOMKilled"
+    },
+    {
+      "source": "logs",
+      "service": "inventory",
+      "contains": "evicted=0"
+    },
+    {
+      "source": "metrics",
+      "service": "inventory",
+      "metric": "memory_percent",
+      "reaches": 95
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-memory-leak-oom"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

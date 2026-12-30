@@ -1,0 +1,37 @@
+{
+  "id": "01_db_pool_exhausted",
+  "title": "Checkout database connection pool exhausted",
+  "description": "Checkout has been returning error 500 since 14:05 UTC on 2026-03-02. Customers are complaining.",
+  "window": {
+    "start": "2026-03-02T13:35:00Z",
+    "end": "2026-03-02T15:05:00Z"
+  },
+  "root_cause": "The checkout database connection pool is exhausted (50 of 50 in use) because the abandoned-cart-sweep job does not return its connections.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "checkout",
+      "contains": "pool exhausted"
+    },
+    {
+      "source": "logs",
+      "service": "checkout",
+      "contains": "job=abandoned-cart-sweep"
+    },
+    {
+      "source": "metrics",
+      "service": "checkout",
+      "metric": "db_connections_active",
+      "reaches": 48
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-db-connection-pool"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

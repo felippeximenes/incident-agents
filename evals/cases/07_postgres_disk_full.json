@@ -1,0 +1,37 @@
+{
+  "id": "07_postgres_disk_full",
+  "title": "Postgres disk full",
+  "description": "Customers cannot place orders or reserve stock since 03:30 UTC on 2026-03-08.",
+  "window": {
+    "start": "2026-03-08T01:30:00Z",
+    "end": "2026-03-08T04:30:00Z"
+  },
+  "root_cause": "The postgres disk is full because the inactive replication slot analytics_sync retains WAL files.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "postgres",
+      "contains": "No space left on device"
+    },
+    {
+      "source": "logs",
+      "service": "postgres",
+      "contains": "replication slot analytics_sync is inactive"
+    },
+    {
+      "source": "metrics",
+      "service": "postgres",
+      "metric": "disk_used_percent",
+      "reaches": 97
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-postgres-disk-full"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

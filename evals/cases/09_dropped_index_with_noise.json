@@ -1,0 +1,38 @@
+{
+  "id": "09_dropped_index_with_noise",
+  "title": "Dropped index hidden among unrelated errors",
+  "description": "Product pages have been slow to show stock since 10:30 UTC on 2026-03-10. There are many errors in the logs.",
+  "window": {
+    "start": "2026-03-10T10:00:00Z",
+    "end": "2026-03-10T11:30:00Z"
+  },
+  "root_cause": "Migration 0147_cleanup dropped the index idx_stock_items_sku, so stock queries scan the whole table. The receipt email and settlement export errors are older and unrelated.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "postgres",
+      "contains": "DROP INDEX idx_stock_items_sku"
+    },
+    {
+      "source": "logs",
+      "service": "postgres",
+      "contains": "plan=seq_scan"
+    },
+    {
+      "source": "metrics",
+      "service": "postgres",
+      "metric": "query_latency_p95_ms",
+      "reaches": 2000
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-slow-queries"
+    }
+  ],
+  "expected_tools": [
+    "search_logs",
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

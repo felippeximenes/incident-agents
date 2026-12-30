@@ -1,0 +1,43 @@
+{
+  "id": "05_shipping_api_timeout",
+  "title": "Shipping API timeout causes cascading slowness",
+  "description": "The whole store feels very slow since about 11:15 UTC on 2026-03-06, and some orders time out.",
+  "window": {
+    "start": "2026-03-06T10:45:00Z",
+    "end": "2026-03-06T12:15:00Z"
+  },
+  "root_cause": "The external shipping API api.fastfreight.example is timing out. Checkout workers wait for it until the worker pool is saturated, which slows down the gateway.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "checkout",
+      "contains": "shipping quote timed out"
+    },
+    {
+      "source": "logs",
+      "service": "checkout",
+      "contains": "worker pool saturated"
+    },
+    {
+      "source": "metrics",
+      "service": "checkout",
+      "metric": "latency_p95_ms",
+      "reaches": 9000
+    },
+    {
+      "source": "metrics",
+      "service": "api-gateway",
+      "metric": "latency_p95_ms",
+      "reaches": 5000
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-third-party-timeout"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

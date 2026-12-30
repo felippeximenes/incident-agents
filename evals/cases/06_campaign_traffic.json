@@ -1,0 +1,37 @@
+{
+  "id": "06_campaign_traffic",
+  "title": "Legitimate traffic peak from a campaign",
+  "description": "CPU alerts are firing on several services since 20:00 UTC on 2026-03-07 and pages load slower than usual.",
+  "window": {
+    "start": "2026-03-07T19:30:00Z",
+    "end": "2026-03-07T21:00:00Z"
+  },
+  "root_cause": "A legitimate traffic peak of about five times the normal volume, caused by the autumn-sale campaign, with the autoscaler already at its maximum. There is no code failure.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "api-gateway",
+      "contains": "utm_campaign=autumn-sale"
+    },
+    {
+      "source": "logs",
+      "service": "api-gateway",
+      "contains": "autoscaler at maximum"
+    },
+    {
+      "source": "metrics",
+      "service": "api-gateway",
+      "metric": "request_rate_per_min",
+      "reaches": 2800
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-traffic-surge"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}

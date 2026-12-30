@@ -1,0 +1,37 @@
+{
+  "id": "08_fraud_api_rate_limit",
+  "title": "External fraud API rate limit",
+  "description": "About a third of payments have been failing since 13:10 UTC on 2026-03-09. Traffic looks normal.",
+  "window": {
+    "start": "2026-03-09T12:45:00Z",
+    "end": "2026-03-09T14:10:00Z"
+  },
+  "root_cause": "Payments exceeds the rate limit of the external fraud API api.fraudshield.example (HTTP 429) because it retries immediately, without backoff.",
+  "expected_evidence": [
+    {
+      "source": "logs",
+      "service": "payments",
+      "contains": "HTTP 429 Too Many Requests"
+    },
+    {
+      "source": "logs",
+      "service": "payments",
+      "contains": "backoff_ms=0"
+    },
+    {
+      "source": "metrics",
+      "service": "payments",
+      "metric": "error_rate_percent",
+      "reaches": 25
+    },
+    {
+      "source": "knowledge",
+      "doc_id": "runbook-external-rate-limit"
+    }
+  ],
+  "expected_tools": [
+    "error_summary",
+    "detect_anomalies",
+    "search_knowledge"
+  ]
+}
