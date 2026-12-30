@@ -1,0 +1,37 @@
+[project]
+name = "incident-agents"
+version = "0.1.0"
+description = "Multi-agent IT incident investigation over MCP servers, using synthetic data."
+readme = "README.md"
+requires-python = ">=3.12"
+# Runtime libraries are added in the phase that first uses them.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear, annotations, asyncio
+select = ["E", "F", "I", "UP", "B", "ANN", "ASYNC"]
+
+[tool.mypy]
+strict = true
+# servers, scripts and evals join when they get their first module.
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Tests that call a real LLM cost money, so they only run on request: uv run pytest -m llm
+addopts = ["--strict-markers", "-m", "not llm"]
+markers = ["llm: calls a real LLM; never runs in CI"]
