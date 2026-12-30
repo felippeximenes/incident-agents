@@ -62,12 +62,17 @@ class ActionDraft(LLMOutput):
 
 
 class Conclusion(LLMOutput):
-    root_cause: str | None = Field(description="null when the evidence does not confirm a cause.")
-    confidence: float = Field(ge=0, le=1)
+    # The model writes the fields in this order: first it reasons and lists its doubts, then it
+    # decides. With the cause first, the doubts ended up inside the cause.
     reasoning: str = Field(description="How the evidence leads to the conclusion.")
+    unconfirmed: list[str] = Field(description="Every doubt, and what could not be confirmed.")
+    root_cause: str | None = Field(
+        description="The chain from the trigger to the symptom, in one or two plain sentences "
+        "without doubts. null when the evidence does not confirm a cause."
+    )
+    confidence: float = Field(ge=0, le=1)
     evidence_ids: list[str] = Field(description="Ids of the evidence that matters, e.g. E3.")
     actions: list[ActionDraft]
-    unconfirmed: list[str] = Field(description="What could not be confirmed.")
 
 
 # What our code builds and saves.

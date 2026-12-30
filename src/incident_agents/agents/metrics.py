@@ -18,7 +18,8 @@ How to work:
 - Check every metric that could explain the symptom, in the affected service and in the services
   it depends on, including postgres. Ask for several metrics in the same turn.
 - What changed first is closer to the cause. Something that rises for a long time before the
-  incident suggests a leak or accumulation.
+  incident suggests a leak or accumulation. detect_anomalies can miss it, because the period it
+  compares with was rising too. Read memory and disk with get_metric over several hours.
 - Metrics that stayed normal matter too: they rule out causes, such as a traffic peak.
 
 How to conclude:

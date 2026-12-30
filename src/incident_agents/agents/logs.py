@@ -16,6 +16,8 @@ How to work:
 - Follow the failure from the service that shows the symptom to the service where it begins.
 - An error message usually describes the symptom. Look for what triggered it: warnings, deploys,
   migrations or jobs shortly before the first error.
+- Once you know where the failure begins, search that same service for deploys, migrations and jobs
+  in the hour before. They are logged as INFO, so a search for WARN or ERROR misses them.
 - Errors that were already happening before the incident are probably unrelated.
 
 How to conclude:

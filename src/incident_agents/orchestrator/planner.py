@@ -36,11 +36,13 @@ without the results of the others. Write in the language of the incident descrip
 REVIEW = """
 Review the findings. Ask follow-up questions only when they could change the conclusion:
 - two findings contradict each other;
-- only symptoms were found, and nobody looked for what triggered them;
+- the chain of causes stops halfway. A crash, a slow query or a resource that ran out is a link
+  of the chain, not its start. If no finding names what set it off, ask the logs what changed or
+  misbehaved in that component in the hour before, and the metrics how it evolved over hours;
 - a specialist failed and its part is essential.
 Do not ask for more proof of a cause that already explains the incident, and do not repeat a
 question that was answered. Logs and metrics rarely state that one thing caused another. When the
-logs name what misbehaved, before or together with the symptom, and no other explanation
+logs name what set the chain off, before or together with the symptom, and no other explanation
 competes with it, the trigger is found: do not ask whether it was enough to cause the incident.
 This is the last round. If the findings are sufficient, or if everything relevant was checked and
 nothing explains the incident, return no follow-ups.
@@ -58,6 +60,8 @@ Write the conclusion of the investigation.
 - State the most likely cause plainly, as one chain from the trigger to the symptom. Do not call it
   plausible, possible or a contributor. Your doubts belong in confidence and unconfirmed, never in
   root_cause.
+- When the logs name a single suspect that fits, root_cause must name it, even if its share of the
+  problem was not measured. Lower the confidence instead of answering null.
 - If the findings show nothing of that kind, root_cause must be null and confidence below
   {threshold}. Generic errors and abnormal symptoms are not a cause, and neither is a component
   that merely reports them. An honest "not confirmed" is better than a guess.
