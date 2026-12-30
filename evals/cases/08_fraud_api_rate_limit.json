@@ -7,6 +7,20 @@
     "end": "2026-03-09T14:10:00Z"
   },
   "root_cause": "Payments exceeds the rate limit of the external fraud API api.fraudshield.example (HTTP 429) because it retries immediately, without backoff.",
+  "required_facts": [
+    [
+      "fraudshield",
+      "fraud API"
+    ],
+    [
+      "429",
+      "rate limit"
+    ],
+    [
+      "backoff",
+      "immediate"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

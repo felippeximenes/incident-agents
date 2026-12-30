@@ -7,6 +7,14 @@
     "end": "2026-03-10T11:30:00Z"
   },
   "root_cause": "Migration 0147_cleanup dropped the index idx_stock_items_sku, so stock queries scan the whole table. The receipt email and settlement export errors are older and unrelated.",
+  "required_facts": [
+    [
+      "idx_stock_items_sku"
+    ],
+    [
+      "0147"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

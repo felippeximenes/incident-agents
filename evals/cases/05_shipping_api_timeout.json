@@ -7,6 +7,20 @@
     "end": "2026-03-06T12:15:00Z"
   },
   "root_cause": "The external shipping API api.fastfreight.example is timing out. Checkout workers wait for it until the worker pool is saturated, which slows down the gateway.",
+  "required_facts": [
+    [
+      "api.fastfreight.example",
+      "shipping API"
+    ],
+    [
+      "timed out",
+      "timing out",
+      "timeout"
+    ],
+    [
+      "worker"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

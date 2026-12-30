@@ -2,9 +2,9 @@
 
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 CASES_DIR = Path(__file__).parent / "cases"
 
@@ -52,8 +52,17 @@ class Case(StrictModel):
     description: str = Field(description="The only text the agents receive.")
     window: Window
     root_cause: str | None = Field(description="None when the data cannot confirm a cause.")
+    required_facts: list[list[str]] = Field(
+        description="What a right root cause must mention. Each fact lists its accepted wordings."
+    )
     expected_evidence: list[Evidence] = Field(min_length=1)
     expected_tools: list[str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _facts_only_with_a_cause(self) -> Self:
+        if bool(self.required_facts) != (self.root_cause is not None):
+            raise ValueError("required_facts must be given exactly when there is a root cause")
+        return self
 
 
 def load_cases(directory: Path = CASES_DIR) -> list[Case]:

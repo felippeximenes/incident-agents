@@ -7,6 +7,16 @@
     "end": "2026-03-07T21:00:00Z"
   },
   "root_cause": "A legitimate traffic peak of about five times the normal volume, caused by the autumn-sale campaign, with the autoscaler already at its maximum. There is no code failure.",
+  "required_facts": [
+    [
+      "campaign"
+    ],
+    [
+      "traffic",
+      "request rate",
+      "request-rate"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

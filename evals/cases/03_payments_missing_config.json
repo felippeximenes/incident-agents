@@ -7,6 +7,14 @@
     "end": "2026-03-04T17:20:00Z"
   },
   "root_cause": "Payments version 2.14.0 was deployed without the required environment variable PAYMENT_GATEWAY_URL, so the service cannot start.",
+  "required_facts": [
+    [
+      "PAYMENT_GATEWAY_URL"
+    ],
+    [
+      "2.14.0"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

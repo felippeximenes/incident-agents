@@ -7,6 +7,18 @@
     "end": "2026-03-05T01:00:00Z"
   },
   "root_cause": "The TLS certificate of the external payment gateway api.paygate.example expired at 2026-03-05T00:00:00Z, so payments cannot connect to it.",
+  "required_facts": [
+    [
+      "api.paygate.example",
+      "payment gateway"
+    ],
+    [
+      "certificate"
+    ],
+    [
+      "expired"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

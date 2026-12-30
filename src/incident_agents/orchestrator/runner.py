@@ -40,6 +40,10 @@ OnEvent = Callable[[str, str], None]  # Who (an agent or "orchestrator") and wha
 class InvestigationError(Exception):
     """The investigation stopped without a report. Its state is saved and can be resumed."""
 
+    def __init__(self, message: str, run_id: str = "") -> None:
+        super().__init__(message)
+        self.run_id = run_id
+
 
 class BudgetedLLM:
     """Refuses new requests once the specialists have spent the token budget."""
@@ -193,7 +197,7 @@ class Orchestrator:
         if result.output is None:
             state.failure = result.failure
             self._save(state)
-            raise InvestigationError(f"{result.failure} (investigation {state.id})")
+            raise InvestigationError(f"{result.failure} (investigation {state.id})", state.id)
         return result.output
 
     def _save(self, state: InvestigationState) -> None:

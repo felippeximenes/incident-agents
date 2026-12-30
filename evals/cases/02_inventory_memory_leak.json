@@ -7,6 +7,19 @@
     "end": "2026-03-03T10:40:00Z"
   },
   "root_cause": "A memory leak in inventory: the stock cache grows without evicting entries until the container is killed for running out of memory.",
+  "required_facts": [
+    [
+      "inventory"
+    ],
+    [
+      "cache"
+    ],
+    [
+      "out of memory",
+      "OOM",
+      "memory leak"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

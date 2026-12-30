@@ -7,6 +7,14 @@
     "end": "2026-03-02T15:05:00Z"
   },
   "root_cause": "The checkout database connection pool is exhausted (50 of 50 in use) because the abandoned-cart-sweep job does not return its connections.",
+  "required_facts": [
+    [
+      "abandoned-cart-sweep"
+    ],
+    [
+      "pool"
+    ]
+  ],
   "expected_evidence": [
     {
       "source": "logs",

@@ -1,1 +1,1 @@
-"""Evaluation cases and, from Phase 7 on, the evaluation runner."""
+"""Evaluation cases, and the runner that measures the system against their answer keys."""
