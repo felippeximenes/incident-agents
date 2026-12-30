@@ -11,7 +11,6 @@ from mcp.server import MCPServer
 from mcp.types import CallToolResult, TextResourceContents
 
 from evals.schema import Case, LogEvidence, load_cases
-from scripts.generate_data import generate
 from scripts.simulation import SERVICES
 from servers.logs_server.server import MAX_ENTRIES, create_server
 
@@ -23,18 +22,6 @@ CHECKOUT_OUTAGE = {
     "start": "2026-03-02T14:00:00Z",
     "end": "2026-03-02T14:30:00Z",
 }
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-@pytest.fixture(scope="module")
-def data_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    directory = tmp_path_factory.mktemp("data")
-    generate(directory)
-    return directory
 
 
 @pytest.fixture(scope="module")

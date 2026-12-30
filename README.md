@@ -4,7 +4,7 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 2. The synthetic data and the first MCP server (logs) work. The agents are not implemented yet.
+**Status:** Phase 3. A single agent investigates incidents through the logs MCP server. The other agents and the orchestrator are not implemented yet.
 
 ## Development
 
@@ -41,6 +41,18 @@ To explore it in the browser with the [MCP Inspector](https://github.com/modelco
 ```powershell
 npx @modelcontextprotocol/inspector@2.21.0 uv run python -m servers.logs_server
 ```
+
+## Investigate an incident
+
+Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. This calls the paid OpenAI API.
+
+```powershell
+uv run incident-agents investigate "Checkout returns error 500 since 14:05 UTC on 2026-03-02"
+```
+
+The Logs Agent chooses which tools to call, reads the results and returns a validated finding. Every evidence excerpt must exist in a tool result, so invented evidence is rejected.
+
+`uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the paid tests.
 
 ## Database
 

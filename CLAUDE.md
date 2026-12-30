@@ -40,6 +40,7 @@ uv run mypy
 uv run pytest
 uv run python -m scripts.generate_data   # recria data/
 uv run python -m scripts.demo_logs_server   # conversa de exemplo com o logs-server
+uv run incident-agents investigate "..."   # LLM real, pago
 uv run pytest -m llm   # LLM real, manual
 docker compose up -d   # Postgres com pgvector, precisa do .env
 ```

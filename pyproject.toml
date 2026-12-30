@@ -7,8 +7,13 @@ requires-python = ">=3.12"
 # Runtime libraries are added in the phase that first uses them.
 dependencies = [
     "mcp>=2.4.1,<3",
+    "openai>=3.76",
     "pydantic>=2.14.4",
+    "typer>=0.33.0",
 ]
+
+[project.scripts]
+incident-agents = "incident_agents.cli:app"
 
 [dependency-groups]
 dev = [
@@ -35,8 +40,8 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# servers/, scripts/ and evals/ are not part of the installed package.
-pythonpath = ["."]
+# servers/, scripts/ and evals/ are not part of the installed package, and tests/ has fakes.py.
+pythonpath = [".", "tests"]
 # Tests that call a real LLM cost money, so they only run on request: uv run pytest -m llm
 addopts = ["--strict-markers", "-m", "not llm"]
 markers = ["llm: calls a real LLM; never runs in CI"]
