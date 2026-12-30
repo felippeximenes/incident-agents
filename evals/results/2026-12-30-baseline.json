@@ -1,0 +1,452 @@
+{
+  "label": "baseline",
+  "date": "2026-12-30T22:51:01.073818Z",
+  "commit": "61f959e",
+  "model": "gpt-6-luna",
+  "judge_cost_usd": 0.0046393,
+  "results": [
+    {
+      "case_id": "01_db_pool_exhausted",
+      "run_id": "20261230-225101-c588",
+      "grade": "partial",
+      "root_cause": "Checkout database connection-pool exhaustion caused the HTTP 500s: Checkout's active connections rose above normal starting at 13:44 UTC, reached the 50-connection pool limit, and at 14:05 requests waited until their 5-second acquisition timeout. The abandoned-cart-sweep job is a plausible source of the held connections because repeated connection-not-returned warnings began during the buildup, but the evidence does not establish that it retained enough connections to cause exhaustion.",
+      "confidence": 0.78,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts describe checkout connection-pool exhaustion, and the conclusion identifies the abandoned-cart-sweep job as a possible source of held connections. However, it explicitly says the evidence does not establish that the job caused the exhaustion, so it does not commit to the known cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 19,
+      "tool_calls": 33,
+      "seconds": 39.034,
+      "cost_usd": 0.009228034999999999,
+      "failure": null
+    },
+    {
+      "case_id": "01_db_pool_exhausted",
+      "run_id": "20261230-225816-0e51",
+      "grade": "partial",
+      "root_cause": "Checkout’s database connection pool was exhausted at its 50-connection maximum, causing requests to wait and fail. The connection count rose before the reported errors while request rate stayed normal, and logs show abandoned-cart-sweep repeatedly leaving connections unreturned. That job is the strongest identified trigger and a plausible contributor to the leak, but the evidence does not establish that it held enough connections to cause the pool exhaustion by itself.",
+      "confidence": 0.78,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies abandoned-cart-sweep leaving connections unreturned, matching the known mechanism. But it describes the job only as a plausible contributor and says the evidence does not establish that it caused the exhaustion, so it does not commit to the known cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [
+        "error_summary"
+      ],
+      "model_calls": 24,
+      "tool_calls": 47,
+      "seconds": 44.481,
+      "cost_usd": 0.010380095,
+      "failure": null
+    },
+    {
+      "case_id": "02_inventory_memory_leak",
+      "run_id": "20261230-225143-26b0",
+      "grade": "partial",
+      "root_cause": "The most likely cause was inventory containers being OOM-killed, causing stock lookups to fail until the service restarted. The growing stock cache with zero evictions is consistent with an unbounded-cache memory problem that may have triggered the kills. The cache-to-OOM link is not confirmed, and the logs do not identify when or why cache growth began.",
+      "confidence": 0.76,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies inventory’s unbounded stock cache and its possible role in OOM kills, matching the known mechanism. But it says the cache-to-OOM link is unconfirmed rather than presenting the cache leak as the cause; it does not blame a contradictory cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [
+        "metric inventory.memory_percent"
+      ],
+      "missing_tools": [
+        "error_summary"
+      ],
+      "model_calls": 22,
+      "tool_calls": 39,
+      "seconds": 42.101,
+      "cost_usd": 0.008482885,
+      "failure": null
+    },
+    {
+      "case_id": "02_inventory_memory_leak",
+      "run_id": "20261230-225904-e485",
+      "grade": "right",
+      "root_cause": "Unbounded growth in the inventory service's stock cache most likely drove repeated memory exhaustion and OOM restarts. Before the 09:40 failure, cache entries grew from 560,000 to 1,820,000 with evicted=0, while memory climbed to 100% under usual traffic; long GC pauses preceded the kill. The same-version service restarted, memory dropped, then climbed to 99.07% before the 10:20 OOM kill. This explains the two stock lookup outages, though the cache's contribution to memory and its post-restart growth before the second kill are not directly confirmed.",
+      "confidence": 0.86,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify unbounded growth of the inventory stock cache without eviction as the cause of memory exhaustion and container OOM kills. The conclusion presents it as the most likely cause; its caveats concern confirmation of the contribution and timing, not a competing cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 28,
+      "tool_calls": 67,
+      "seconds": 50.11,
+      "cost_usd": 0.014111405,
+      "failure": null
+    },
+    {
+      "case_id": "03_payments_missing_config",
+      "run_id": "20261230-225231-b7e9",
+      "grade": "right",
+      "root_cause": "The deployment of payments version 2.14.0 at 16:19:59 UTC on 2026-03-04 triggered the outage: the new instances repeatedly failed to start because the required PAYMENT_GATEWAY_URL environment variable was missing. Payments became unavailable, causing checkout authorization failures. The evidence does not establish why the variable was missing.",
+      "confidence": 0.96,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify the deployment of payments version 2.14.0 without the required PAYMENT_GATEWAY_URL as causing startup failures. The conclusion adds that the reason the variable was missing is unknown, which does not contradict the known answer.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 17,
+      "tool_calls": 38,
+      "seconds": 34.255,
+      "cost_usd": 0.006821415,
+      "failure": null
+    },
+    {
+      "case_id": "03_payments_missing_config",
+      "run_id": "20261230-225957-3fb2",
+      "grade": "right",
+      "root_cause": "The deployment of payments version 2.14.0 at 16:19:59 UTC triggered the outage: the new version repeatedly failed to start because the required PAYMENT_GATEWAY_URL environment variable was missing. This left the payment path unavailable, causing checkout payment errors and the payments service's request rate to fall to zero. The exact deployment or configuration change that omitted the variable is unknown.",
+      "confidence": 0.92,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify payments version 2.14.0 as failing to start because the required PAYMENT_GATEWAY_URL environment variable was missing. The conclusion treats this as the cause and does not blame a contradictory cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 20,
+      "tool_calls": 34,
+      "seconds": 39.276,
+      "cost_usd": 0.008669155,
+      "failure": null
+    },
+    {
+      "case_id": "04_tls_certificate_expired",
+      "run_id": "20261230-225309-92bb",
+      "grade": "right",
+      "root_cause": "The endpoint api.paygate.example presented a TLS certificate that expired at 2026-03-05 00:00:00 UTC. Authorizations succeeded shortly before expiry; TLS handshakes began failing seconds afterward, coinciding with the payments error-rate increase. The evidence identifies the expired certificate as the trigger and mechanism, but does not establish who owned it or why it was not renewed.",
+      "confidence": 0.97,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify the expired TLS certificate for api.paygate.example as preventing payment connections. The conclusion presents it as the established trigger and does not blame a conflicting cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 3,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 26,
+      "tool_calls": 35,
+      "seconds": 36.664,
+      "cost_usd": 0.00967321,
+      "failure": null
+    },
+    {
+      "case_id": "04_tls_certificate_expired",
+      "run_id": "20261230-230039-e21c",
+      "grade": "right",
+      "root_cause": "The TLS certificate presented for api.paygate.example expired at 2026-03-05T00:00:00Z. Payment-service TLS handshakes began failing at 00:00:02.423 UTC, preventing the service from establishing gateway connections and causing card-payment failures. The evidence does not establish who owned the certificate or why it was not renewed.",
+      "confidence": 0.96,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify the expired TLS certificate for api.paygate.example as preventing payment connections. The conclusion adds that ownership and renewal responsibility are unknown, which does not contradict the known answer.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 3,
+      "missing_evidence": [],
+      "missing_tools": [
+        "error_summary"
+      ],
+      "model_calls": 21,
+      "tool_calls": 27,
+      "seconds": 36.446,
+      "cost_usd": 0.00771046,
+      "failure": null
+    },
+    {
+      "case_id": "05_shipping_api_timeout",
+      "run_id": "20261230-225348-98ba",
+      "grade": "right",
+      "root_cause": "Repeated 10-second shipping-quote timeouts to api.fastfreight.example began at 11:15 UTC, consistent with a slowdown or loss of reachability affecting that external dependency. The long waits likely occupied checkout workers until the pool reached 64/64 at 11:23, causing checkout requests to abort and api-gateway to return 504s. The specific trigger for the external timeouts—provider outage versus network-path problem—is not confirmed.",
+      "confidence": 0.84,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify timeouts to api.fastfreight.example as the cause, with checkout workers held until the pool saturates and the gateway slows or returns errors. The conclusion’s uncertainty about the specific trigger does not contradict the known answer.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 5,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 20,
+      "tool_calls": 57,
+      "seconds": 50.559,
+      "cost_usd": 0.013787345,
+      "failure": null
+    },
+    {
+      "case_id": "05_shipping_api_timeout",
+      "run_id": "20261230-230119-0f85",
+      "grade": "right",
+      "root_cause": "Repeated 10-second shipping-quote timeouts to api.fastfreight.example beginning at 11:15:12 UTC on 2026-03-06 likely caused checkout requests to wait on the external provider; checkout workers later saturated (64/64), leading to aborted requests and gateway 504s. This is the most likely cause of the checkout slowdown and order timeouts, but it is not confirmed as the cause of all storefront slowness.",
+      "confidence": 0.79,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify timeouts from api.fastfreight.example as causing checkout workers to wait until the pool saturates, slowing the gateway. The conclusion presents this as the most likely cause and does not blame a conflicting cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 5,
+      "missing_evidence": [
+        "log 'worker pool saturated'"
+      ],
+      "missing_tools": [],
+      "model_calls": 29,
+      "tool_calls": 79,
+      "seconds": 67.155,
+      "cost_usd": 0.0227042,
+      "failure": null
+    },
+    {
+      "case_id": "06_campaign_traffic",
+      "run_id": "20261230-225442-fe0e",
+      "grade": "right",
+      "root_cause": "A sharp increase in requests beginning around 20:00 UTC on api-gateway, checkout, and inventory most likely drove CPU and latency upward. The api-gateway log attributes 74% of traffic to the autumn-sale campaign with normal conversion; its autoscaler later reported reaching its six-replica maximum. This supports a campaign-related traffic surge meeting a capacity limit, but does not confirm that the campaign caused the increase in total traffic.",
+      "confidence": 0.76,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies the autumn-sale campaign and the autoscaler’s maximum as the likely mechanism, matching the known answer. Although it says the campaign’s role in the total traffic increase is unconfirmed, it still presents the campaign-related surge meeting a capacity limit as the supported cause and does not blame a conflicting cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 18,
+      "tool_calls": 77,
+      "seconds": 45.125,
+      "cost_usd": 0.015076025,
+      "failure": null
+    },
+    {
+      "case_id": "06_campaign_traffic",
+      "run_id": "20261230-230229-bcf6",
+      "grade": "partial",
+      "root_cause": "The most likely explanation for the March 7 slowdown is a legitimate traffic surge, with the `autumn-sale` campaign a credible but unproven contributor. Traffic rose at 20:00 UTC in api-gateway, checkout, and payments; CPU anomalies followed at 20:01 UTC in those services and inventory, then at 20:02 UTC in postgres. The gateway was at its autoscaling maximum of six replicas by 20:08:59, consistent with capacity pressure; latency rose in api-gateway, checkout, and inventory while error rates remained normal. The evidence does not establish that the campaign caused the surge or explain inventory’s latency increase despite no request-rate anomaly there. The later March 8 Postgres disk exhaustion is a separate confirmed trigger for subsequent database write failures, not the initial March 7 slowdown.",
+      "confidence": 0.69,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies a legitimate traffic surge and capacity pressure at the autoscaling maximum, but treats the autumn-sale campaign only as an unproven contributor and explicitly says it does not establish causation. It does not assign the initial slowdown to a conflicting cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [
+        "log 'utm_campaign=autumn-sale'",
+        "log 'autoscaler at maximum'"
+      ],
+      "missing_tools": [],
+      "model_calls": 19,
+      "tool_calls": 64,
+      "seconds": 56.148,
+      "cost_usd": 0.012215285,
+      "failure": null
+    },
+    {
+      "case_id": "07_postgres_disk_full",
+      "run_id": "20261230-225530-9255",
+      "grade": "partial",
+      "root_cause": "PostgreSQL storage exhaustion caused database writes to fail, breaking both order placement and stock reservation. PostgreSQL disk usage rose from 92% at 03:00 UTC to 100% by 03:24, before the services' error rates rose at 03:30; PostgreSQL then logged “No space left on device” while extending a relation. The inactive analytics_sync replication slot retaining WAL is a plausible contributor, but its role is unconfirmed.",
+      "confidence": 0.96,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies the same mechanism: the inactive analytics_sync replication slot retains WAL and may contribute to the full disk. However, it calls this only a plausible, unconfirmed contributor, not the cause or most likely cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 23,
+      "tool_calls": 46,
+      "seconds": 44.309,
+      "cost_usd": 0.010481850000000001,
+      "failure": null
+    },
+    {
+      "case_id": "07_postgres_disk_full",
+      "run_id": "20261230-230331-7c74",
+      "grade": "partial",
+      "root_cause": "PostgreSQL storage exhaustion caused order placement and stock reservations to fail. Disk usage was already anomalously high before the service errors, reached 99.92% at 03:29 UTC, and PostgreSQL reported “No space left on device” at 03:30:17 while checkout and inventory reported database write I/O errors. An inactive replication slot, analytics_sync, retained 140 GB of WAL at 03:10 and 160 GB at 03:30, making WAL retention a plausible contributor, but the evidence does not establish that it consumed the space that filled the device.",
+      "confidence": 0.91,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies the inactive analytics_sync replication slot retaining WAL, matching the known mechanism. But it calls this only a plausible contributor and says the evidence does not establish it filled the device, so it does not commit to the known cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 24,
+      "tool_calls": 52,
+      "seconds": 42.446,
+      "cost_usd": 0.01028525,
+      "failure": null
+    },
+    {
+      "case_id": "08_fraud_api_rate_limit",
+      "run_id": "20261230-225618-fe52",
+      "grade": "partial",
+      "root_cause": "FraudShield began rejecting fraud checks with HTTP 429 at 13:10 UTC because its 100-requests-per-minute limit was exceeded. Payments' immediate retries with zero backoff (including repeated retries logged at attempts 5 and 2) plausibly amplified calls and prolonged the rate limiting, causing affected payment authorizations to fail and checkout to return 503. The evidence does not establish what initially drove FraudShield request volume over the limit.",
+      "confidence": 0.78,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "The conclusion identifies Payments’ immediate retries without backoff as amplifying the API rate-limit problem, matching the known mechanism. However, it describes those retries only as a plausible contributor and does not present them as the cause or most likely cause.",
+        "same_cause": true,
+        "commits": false,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 23,
+      "tool_calls": 45,
+      "seconds": 43.003,
+      "cost_usd": 0.013435185,
+      "failure": null
+    },
+    {
+      "case_id": "08_fraud_api_rate_limit",
+      "run_id": "20261230-230417-d6de",
+      "grade": "right",
+      "root_cause": "Immediate zero-backoff retries of fraud checks against api.fraudshield.example amplified calls and kept the provider's 100-requests-per-minute quota exhausted, producing HTTP 429 responses and causing payment failures from 13:10 UTC. The initiating reason fraud-check calls reached the limit is not established.",
+      "confidence": 0.84,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify immediate retries without backoff against api.fraudshield.example as the mechanism behind the rate-limit exhaustion and HTTP 429s. The conclusion presents that mechanism as causal and does not blame a contradictory cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 29,
+      "tool_calls": 82,
+      "seconds": 52.55,
+      "cost_usd": 0.011475215,
+      "failure": null
+    },
+    {
+      "case_id": "09_dropped_index_with_noise",
+      "run_id": "20261230-225704-a371",
+      "grade": "right",
+      "root_cause": "Migration 0147_cleanup dropped the `idx_stock_items_sku` index at 10:28:18 UTC. Beginning at 10:30 UTC, PostgreSQL logged a slow sequential scan of `stock_items` filtered by SKU; the resulting slow stock lookups are the leading explanation for elevated PostgreSQL, inventory, and API-gateway latency and delayed stock display.",
+      "confidence": 0.94,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify migration 0147_cleanup dropping idx_stock_items_sku, causing stock queries to scan the table. The conclusion presents this as the leading explanation and does not blame a conflicting cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 17,
+      "tool_calls": 38,
+      "seconds": 28.767,
+      "cost_usd": 0.0068336000000000004,
+      "failure": null
+    },
+    {
+      "case_id": "09_dropped_index_with_noise",
+      "run_id": "20261230-230512-ac49",
+      "grade": "right",
+      "root_cause": "At 10:28:18 UTC, database migration 0147_cleanup dropped the idx_stock_items_sku index. Starting at 10:30:02, stock_items lookups filtered by sku ran as sequential scans, producing slow PostgreSQL queries and concurrent inventory latency. The index removal is the most likely trigger and mechanism.",
+      "confidence": 0.97,
+      "missing_facts": [],
+      "judgement": {
+        "reasoning": "Both texts identify migration 0147_cleanup dropping idx_stock_items_sku as the cause of stock queries scanning the table. The conclusion presents this as the most likely trigger and does not blame a conflicting cause.",
+        "same_cause": true,
+        "commits": true,
+        "blames_other": false
+      },
+      "expected_evidence": 4,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 23,
+      "tool_calls": 51,
+      "seconds": 43.161,
+      "cost_usd": 0.00937958,
+      "failure": null
+    },
+    {
+      "case_id": "10_unexplained_checkout_errors",
+      "run_id": "20261230-225736-1a35",
+      "grade": "right",
+      "root_cause": null,
+      "confidence": 0.3,
+      "missing_facts": [],
+      "judgement": null,
+      "expected_evidence": 2,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 23,
+      "tool_calls": 62,
+      "seconds": 40.469,
+      "cost_usd": 0.011697245,
+      "failure": null
+    },
+    {
+      "case_id": "10_unexplained_checkout_errors",
+      "run_id": "20261230-230559-1b59",
+      "grade": "right",
+      "root_cause": null,
+      "confidence": 0.38,
+      "missing_facts": [],
+      "judgement": null,
+      "expected_evidence": 2,
+      "missing_evidence": [],
+      "missing_tools": [],
+      "model_calls": 28,
+      "tool_calls": 79,
+      "seconds": 54.215,
+      "cost_usd": 0.017178325,
+      "failure": null
+    }
+  ]
+}
