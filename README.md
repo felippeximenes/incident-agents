@@ -20,7 +20,7 @@ notepad .env
 Set `OPENAI_API_KEY` in the file, save it, and start everything:
 
 ```powershell
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 The first start builds the image, generates the synthetic data and loads the runbooks into the database, which costs a fraction of a cent in embeddings. If it stops at `ingest-knowledge`, read the reason with `docker compose logs ingest-knowledge`. If a port is in use, change `API_PORT` or `POSTGRES_PORT` in `.env`.

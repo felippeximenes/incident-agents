@@ -1,5 +1,5 @@
-# docker compose up -d --build     everything. Needs OPENAI_API_KEY in .env
-# docker compose up -d postgres    only the database, to run the rest without Docker
+# docker compose up -d --build --wait     everything. Needs OPENAI_API_KEY in .env
+# docker compose up -d postgres            only the database, to run the rest without Docker
 
 x-app: &app
   build: .
