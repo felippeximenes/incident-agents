@@ -106,21 +106,23 @@ The steps are stored in `runs/<id>/trace.jsonl`, one JSON object per line, writt
 
 ## Evaluation
 
-Each incident was investigated twice by the real model (`gpt-6-luna`), before and after one change to the prompts of the orchestrator:
+Each incident was investigated twice by the real model (`gpt-6-luna`) in three rounds, with a change to the prompts between them:
 
-| Measure | [Before](evals/results/2026-12-30-baseline.md) | [After](evals/results/2026-12-30-after-review-fix.md) |
-|---|---|---|
-| Root cause right | 13 of 20 | 15 of 20 |
-| Root cause partial | 7 of 20 | 2 of 20 |
-| Root cause wrong | 0 of 20 | 3 of 20 |
-| Expected evidence cited in the report | 72 of 76 | 71 of 76 |
-| Investigations that used every expected tool | 17 of 20 | 19 of 20 |
-| Average time | 45 s | 38 s |
-| Average estimated cost | US$ 0.0115 | US$ 0.0093 |
+| Measure | [1. Baseline](evals/results/2026-12-30-baseline.md) | [2. No hedging](evals/results/2026-12-30-after-review-fix.md) | [3. Current](evals/results/2026-12-30-after-trigger-search.md) |
+|---|---|---|---|
+| Root cause right | 13 of 20 | 15 of 20 | **17 of 20** |
+| Root cause partial | 7 of 20 | 2 of 20 | **3 of 20** |
+| Root cause wrong | 0 of 20 | 3 of 20 | **0 of 20** |
+| Expected evidence cited in the report | 72 of 76 | 71 of 76 | 70 of 76 |
+| Investigations that used every expected tool | 17 of 20 | 19 of 20 | 17 of 20 |
+| Average time | 45 s | 38 s | 53 s |
+| Average estimated cost | US$ 0.0115 | US$ 0.0093 | US$ 0.0136 |
 
-**The change was a trade, not a clear win.** Before it, the system often found the culprit but called it only "a plausible contributor". The new prompts ask it to state the most likely cause and to stop asking for proof that logs cannot give. Vague answers dropped from 7 to 2, but the review now sometimes stops too early. In 2 of the 3 wrong answers the report says "not confirmed" although the cause was in the data, and in the third it names slow queries without the migration behind them.
+1. **Baseline.** The system usually found the culprit but called it only "a plausible contributor".
+2. **No hedging.** The orchestrator was told to state the most likely cause. Vague answers fell, but the review sometimes stopped too early: two reports said "not confirmed" although the cause was in the data, and one named slow queries without the migration behind them.
+3. **Current.** The review asks what started the chain of causes, the logs agent looks for deploys, migrations and jobs before the failure, and the model lists its doubts before it writes the cause. The wrong answers disappeared, for more time and cost. The weak spot is the campaign incident: both reports blame the traffic peak but leave out the campaign that caused it.
 
-The incident without an identifiable cause was answered "not confirmed" every time: twice in each round, and in [5 more investigations](evals/results/2026-12-30-unexplained-case.md) after the change.
+The incident without an identifiable cause was answered "not confirmed" in every round, and also in [5 extra investigations](evals/results/2026-12-30-unexplained-case.md) after round 2.
 
 How a root cause is graded:
 
@@ -130,12 +132,12 @@ How a root cause is graded:
 
 What these numbers do not show:
 
-- 20 investigations are few, and answers vary between runs. A difference of two could be chance.
+- 20 investigations are few, and answers vary between runs. A difference of two between rounds could be chance.
 - The prompts were changed after looking at these same 10 incidents. There is no separate set of unseen incidents.
 - The judge is the same model that investigates.
 - The incidents are synthetic and cleaner than real ones.
 
-Run it again (paid, about US$ 0.20 and 15 minutes for two investigations per incident):
+Run it again (paid, about US$ 0.30 and 20 minutes for two investigations per incident):
 
 ```powershell
 uv run python -m evals.run --label my-test --repeat 2
