@@ -1,14 +1,60 @@
 # Incident Agents
 
-A Python system in which an orchestrator coordinates specialist agents to investigate IT incidents through MCP servers.
+[![CI](https://github.com/felippeximenes/incident-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/felippeximenes/incident-agents/actions/workflows/ci.yml)
 
-> **Portfolio project, built on synthetic data.** It is not connected to any real system.
+A team of AI agents that investigates IT incidents. Give it a symptom, such as "checkout returns error 500 since 14:05", and it searches logs, metrics and runbooks through [MCP](https://modelcontextprotocol.io) servers, then writes a report with the probable root cause, the evidence and what to do.
 
-**Status:** Phase 8. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, every step is traced, everything runs with one Docker command, and the results are [measured against an answer key](#evaluation).
+Written in Python without an agent framework: the orchestrator, the agent loop, the tracing and the evaluation are all in this repository.
 
-## Quick start with Docker
+> **Portfolio project, built on synthetic data.** It is not connected to any real system, and it only recommends actions. It never executes them.
 
-Requires Git, [Docker Desktop](https://www.docker.com/products/docker-desktop/) and an OpenAI API key. Commands work in PowerShell.
+![A real investigation in the terminal: the agents call tools in parallel, then the report names the job that leaked database connections](docs/demo.gif)
+
+*A real run at three times the speed. It took 63 seconds and cost about US$ 0.01.*
+
+## Results
+
+The system investigated 10 synthetic incidents twice each, and a script compared the reports with the known answers:
+
+| Measure | First version | Current version |
+|---|---|---|
+| Root cause right | 13 of 20 | **17 of 20** |
+| Root cause partial | 7 of 20 | **3 of 20** |
+| Root cause wrong | 0 of 20 | **0 of 20** |
+| Average time | 45 s | 53 s |
+| Average estimated cost | US$ 0.0115 | US$ 0.0136 |
+
+One incident has no identifiable cause on purpose, and the right answer is "not confirmed". The system gave it every time.
+
+The sample is small, and the prompts were improved on these same incidents, so expect a lower score on new ones. [Evaluation](docs/evaluation.md) explains the grading, a change that made things worse on the way, and what the numbers do not show.
+
+## How it works
+
+```mermaid
+flowchart TB
+    U[Incident] --> O[Orchestrator<br/>plans, reviews, concludes]
+    O --> R[Report]
+    O <--> L[Logs Agent]
+    O <--> M[Metrics Agent]
+    O <--> K[Knowledge Agent]
+    L <-->|MCP| LS[logs-server]
+    M <-->|MCP| MS[metrics-server]
+    K <-->|MCP| KS[knowledge-server]
+    LS --- LD[(JSONL logs)]
+    MS --- MD[(SQLite metrics)]
+    KS --- KD[(Runbooks and postmortems<br/>PostgreSQL + pgvector)]
+```
+
+1. **Plan.** The orchestrator decides which specialist answers which question. It never sees raw data.
+2. **Investigate.** Independent specialists run in parallel. Each one only has the tools of its own MCP server.
+3. **Review.** The orchestrator looks for contradictions and missing causes, and may ask one more round of questions.
+4. **Conclude.** It writes the report, or answers "not confirmed" when the evidence is not enough.
+
+The model decides what to investigate, and the code checks it. Quoted log lines, numbers and timestamps must exist in a tool result, and the report can only cite evidence and documents that the team really found. Every step is saved, so an investigation can be resumed, and [traced](docs/guide.md#trace-an-investigation) with its time and cost.
+
+## Quick start
+
+Requires Git, [Docker Desktop](https://www.docker.com/products/docker-desktop/) and an OpenAI API key. The commands are for PowerShell.
 
 ```powershell
 git clone https://github.com/felippeximenes/incident-agents
@@ -46,18 +92,6 @@ docker compose exec api incident-agents trace $run.id
 
 Stop everything with `docker compose down`. The database and the investigations are kept.
 
-```mermaid
-flowchart TB
-    U[You] -->|HTTP, port 8000| A[api: orchestrator and agents]
-    subgraph Docker Compose
-        A -->|MCP over HTTP| L[logs-server]
-        A -->|MCP over HTTP| M[metrics-server]
-        A -->|MCP over HTTP| K[knowledge-server]
-        K --> P[(postgres + pgvector)]
-        I[ingest-knowledge, once] --> P
-    end
-```
-
 | Request | Answer |
 |---|---|
 | `POST /investigations` | Starts an investigation and returns its id at once |
@@ -66,162 +100,44 @@ flowchart TB
 
 The API has no login, so it only listens on this machine, and it runs at most three investigations at a time. The MCP servers and their data are reachable only from the other containers.
 
-The rest of this file explains each part, and how to run it without Docker for the Python code.
+To work on the code, or to run each part on its own, see the [developer guide](docs/guide.md).
 
-## Development
+## Architecture decisions
 
-Requires [uv](https://docs.astral.sh/uv/) and Git. Commands work in PowerShell.
+| Decision | Why | What it costs |
+|---|---|---|
+| Orchestrator written by hand, no agent framework | The loop is short, and every decision in it can be read, tested and traced | No ready-made integrations |
+| Agents reach data only through MCP servers | A data source can change without touching the agents, and each agent is limited to its own tools | More processes to run |
+| MCP over stdio on one machine, over HTTP in Docker | The simplest option for development, and separate services when they are needed. The tools are the same | Two ways to start a server |
+| Specialists instead of one agent with every tool | Short prompts, parallel work, and one failure does not stop the others | More model calls. It was not compared with a single agent |
+| Structured outputs validated with Pydantic, plus checks in code | An invalid answer or an invented log line is sent back once, then reported as a failure | Extra calls when an answer is rejected |
+| The LLM provider is behind a small interface | Agents do not depend on OpenAI, and tests use a fake model for free | Only OpenAI is implemented |
+| Synthetic data from a script | Every incident has a known answer, so quality can be measured | Cleaner than real data |
+| State in JSON files | Easy to inspect and to resume | One machine only |
 
-```powershell
-uv sync
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest
-```
+## Limitations
 
-To run the API on your machine, with the local setup of the sections below:
+- The incidents are synthetic, and there are only 10 of them.
+- In the traffic peak incident, both reports of the last evaluation blamed the peak but did not name the campaign behind it.
+- Answers vary between runs, and the confidence in a report is the model's own estimate, not a measured probability.
+- The API has no login or user accounts. It is meant for one person on one machine.
+- Log lines and documents are treated as data in the prompts, but resistance to prompt injection was not tested.
 
-```powershell
-uv run uvicorn --factory incident_agents.api.app:create_app
-```
+## Next steps
 
-## Synthetic data
+- New incidents that were never used to improve the prompts, for a fairer score.
+- Long-term memory: past reports that the Knowledge Agent can search.
+- Other model providers, such as Azure OpenAI and Ollama.
+- Hybrid search and reranking for the documents.
+- The same orchestrator in LangGraph, to compare.
 
-```powershell
-uv run python -m scripts.generate_data
-```
+## Repository
 
-This writes logs (JSONL) and per-minute metrics (SQLite) of ShopLite, a fictional online store, to `data/`. The output is always the same for a given seed.
-
-The dataset has 10 incidents, one per day. Nothing in it names the scenario. The answer key of each incident is in `evals/cases/`, and the runbooks and postmortems are in `knowledge/`. One runbook is outdated on purpose, and one incident has no identifiable cause.
-
-## Logs MCP server
-
-`servers/logs_server` gives read-only access to the logs through three tools: `list_services`, `error_summary` and `search_logs`. Generate the data first, then watch a client talk to it:
-
-```powershell
-uv run python -m scripts.demo_logs_server
-```
-
-To explore it in the browser with the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (requires Node.js):
-
-```powershell
-npx @modelcontextprotocol/inspector@2.21.0 uv run python -m servers.logs_server
-```
-
-## Metrics and knowledge MCP servers
-
-- `servers/metrics_server` returns metrics over time and detects when one leaves its normal range, compared with the period just before.
-- `servers/knowledge_server` searches the runbooks and postmortems by meaning, using OpenAI embeddings stored in PostgreSQL with pgvector. Every result has its source and date.
-
-The knowledge server needs Docker and a `.env` file: copy `.env.example` and set `OPENAI_API_KEY`. Start the database and load the documents once:
-
-```powershell
-docker compose up -d postgres
-uv run python -m scripts.ingest_knowledge
-uv run python -m scripts.demo_metrics_and_knowledge
-```
-
-If port 5432 is in use, change `POSTGRES_PORT` in `.env`.
-
-Tests use real embeddings recorded in `tests/recordings`, so they need no key. Without Postgres, the knowledge tests are skipped locally, but never in CI.
-
-### stdio or HTTP
-
-Each server speaks both transports of MCP, with the same tools:
-
-- **stdio** (default): the client starts the server as a child process and talks through its input and output. Simple and private, but only on the same machine.
-- **Streamable HTTP**: the server runs on its own and clients connect to a URL. Docker uses this one.
-
-```powershell
-uv run python -m servers.logs_server --http --port 8001
-```
-
-The agents connect to `LOGS_SERVER_URL`, `METRICS_SERVER_URL` and `KNOWLEDGE_SERVER_URL` when these variables are set, for example `http://127.0.0.1:8001/mcp`. Otherwise they start the servers over stdio. Over HTTP, a server refuses requests addressed to a host name that it does not know, which protects it from web pages (DNS rebinding).
-
-## Investigate an incident
-
-Needs the generated data and the knowledge base of the sections above, and calls the paid OpenAI API.
-
-```powershell
-uv run incident-agents investigate "Checkout returns error 500 since 14:05 UTC on 2026-03-02"
-```
-
-```mermaid
-flowchart LR
-    I[Incident] --> P[Orchestrator: plan]
-    P --> L[Logs Agent] & M[Metrics Agent]
-    L & M --> K[Knowledge Agent]
-    K --> R[Orchestrator: review]
-    R -->|weak findings, once| L & M
-    R --> C[Orchestrator: conclude]
-    C --> F[Report]
-```
-
-1. The orchestrator plans which specialist answers which question. It never sees raw data.
-2. Independent specialists run in parallel, each with the tools of its own MCP server. The diagram shows the usual order, but the plan decides it.
-3. The orchestrator reviews the findings and may ask one more round of questions.
-4. It writes the conclusion, or answers "not confirmed" when the evidence is not enough.
-
-The model decides what to investigate, and the code checks it: quoted log lines, numbers and timestamps must exist in a tool result, and the conclusion can only cite evidence and documents that the team really found. The code builds the timeline from that evidence. If one agent fails, the others continue and the report lists what was not analyzed.
-
-Each investigation is saved in `runs/<id>/` after every step. If it stops halfway, continue without repeating the finished work:
-
-```powershell
-uv run incident-agents resume <id>
-```
-
-`uv run pytest` uses a fake LLM and costs nothing. `uv run pytest -m llm` runs the 10 incidents against the paid API.
-
-## Trace an investigation
-
-```powershell
-uv run incident-agents trace <id>
-uv run incident-agents trace <id> --full
-```
-
-This shows every step of a saved investigation: what each agent was asked, the tools it called with their arguments and results, the answers that were rejected and why, and which agent found each piece of evidence of the conclusion. Each step has its duration, tokens and estimated cost. `--full` does not shorten any text.
-
-The steps are stored in `runs/<id>/trace.jsonl`, one JSON object per line, written as soon as each step ends. The cost comes from the tokens reported by the API and the price table in `observability/cost.py`. It leaves out the embedding of each document search.
-
-## Evaluation
-
-Each incident was investigated twice by the real model (`gpt-6-luna`) in three rounds, with a change to the prompts between them:
-
-| Measure | [1. Baseline](evals/results/2026-12-30-baseline.md) | [2. No hedging](evals/results/2026-12-30-after-review-fix.md) | [3. Current](evals/results/2026-12-30-after-trigger-search.md) |
-|---|---|---|---|
-| Root cause right | 13 of 20 | 15 of 20 | **17 of 20** |
-| Root cause partial | 7 of 20 | 2 of 20 | **3 of 20** |
-| Root cause wrong | 0 of 20 | 3 of 20 | **0 of 20** |
-| Expected evidence cited in the report | 72 of 76 | 71 of 76 | 70 of 76 |
-| Investigations that used every expected tool | 17 of 20 | 19 of 20 | 17 of 20 |
-| Average time | 45 s | 38 s | 53 s |
-| Average estimated cost | US$ 0.0115 | US$ 0.0093 | US$ 0.0136 |
-
-1. **Baseline.** The system usually found the culprit but called it only "a plausible contributor".
-2. **No hedging.** The orchestrator was told to state the most likely cause. Vague answers fell, but the review sometimes stopped too early: two reports said "not confirmed" although the cause was in the data, and one named slow queries without the migration behind them.
-3. **Current.** The review asks what started the chain of causes, the logs agent looks for deploys, migrations and jobs before the failure, and the model lists its doubts before it writes the cause. The wrong answers disappeared, for more time and cost. The weak spot is the campaign incident: both reports blame the traffic peak but leave out the campaign that caused it.
-
-The incident without an identifiable cause was answered "not confirmed" in every round, and also in [5 extra investigations](evals/results/2026-12-30-unexplained-case.md) after round 2.
-
-How a root cause is graded:
-
-- **Rubric, in code:** the answer must mention the facts listed in `required_facts` of the case, such as the name of the job.
-- **Judge, an LLM with fixed questions:** is it the same cause, does the report commit to it, and does it also blame something else? It is asked three times and the majority counts.
-- **Right** needs both. **Wrong** means that neither accepts it, or that the report gave no cause when there was one. Anything between is **partial**.
-
-What these numbers do not show:
-
-- 20 investigations are few, and answers vary between runs. A difference of two between rounds could be chance.
-- The prompts were changed after looking at these same 10 incidents. There is no separate set of unseen incidents.
-- The judge is the same model that investigates.
-- The incidents are synthetic and cleaner than real ones.
-
-Run it again (paid, about US$ 0.30 and 20 minutes for two investigations per incident):
-
-```powershell
-uv run python -m evals.run --label my-test --repeat 2
-```
-
-The table and the raw results are saved in `evals/results/`. Because the model varies, expect similar numbers, not identical ones. `--case 01` runs one incident, `--max-cost` sets a limit in US dollars, and `--run-id <id>` grades an investigation already saved in `runs/`.
+| Folder | Content |
+|---|---|
+| `src/incident_agents/` | Orchestrator, agents, MCP client, LLM interface, tracing, CLI and API |
+| `servers/` | The three MCP servers |
+| `evals/` | Incidents with their answers, the evaluation script and its results |
+| `knowledge/` | Runbooks and postmortems of the fictional store |
+| `scripts/` | Data generation, document loading and demos |
+| `tests/` | Unit, integration and end-to-end tests |

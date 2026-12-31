@@ -11,3 +11,4 @@
 - Phase 6: trace of every step with duration, tokens, estimated cost and errors, shown by `incident-agents trace <id>`.
 - Phase 7: evaluation with a rubric and an LLM judge (`python -m evals.run`), with saved results of three rounds. Between them, the prompts learned to state the most likely cause and to look for what started it.
 - Phase 8: HTTP API with FastAPI, MCP servers over Streamable HTTP, and `docker compose up` for everything. `docker compose up -d postgres` starts only the database, as before.
+- Phase 9: README for newcomers with a recorded demo, architecture decisions and limitations. The details moved to `docs/guide.md` and `docs/evaluation.md`. The terminal shows each agent in its own color.

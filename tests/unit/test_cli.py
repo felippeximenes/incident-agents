@@ -84,3 +84,18 @@ def test_trace_of_an_unknown_run_is_a_clear_error(
     result = CliRunner().invoke(cli.app, ["trace", "nope"])
     assert result.exit_code == 1
     assert "there is no trace for nope" in result.output
+
+
+def test_each_agent_has_its_color_only_in_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def run(_s: Settings, incident: str, _run_id: str, on_event: OnEvent) -> object:
+        on_event("logs", "x" * 500)
+        return InvestigationState(id="abc", incident=incident, report=REPORT)
+
+    monkeypatch.setattr(cli, "load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(cli, "run_investigation", run)
+    plain = CliRunner().invoke(cli.app, ["investigate", "checkout is down"])
+    colored = CliRunner().invoke(cli.app, ["investigate", "checkout is down"], color=True)
+    assert "[logs] xxx" in plain.output
+    assert "x" * 500 not in plain.output
+    assert "\x1b[" not in plain.output
+    assert "\x1b[36m" in colored.output

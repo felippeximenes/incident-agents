@@ -15,7 +15,8 @@ from incident_agents.orchestrator.report import to_markdown
 from incident_agents.orchestrator.runner import TRACE_FILE, InvestigationError
 from incident_agents.wiring import RUNS_DIR, run_investigation
 
-PREVIEW_CHARS = 300
+PREVIEW_CHARS = 160  # The trace has the full text.
+COLORS = {"orchestrator": "magenta", "logs": "cyan", "metrics": "yellow", "knowledge": "green"}
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -77,4 +78,5 @@ def _run(incident: str = "", run_id: str = "") -> None:
 def _print_event(who: str, what: str) -> None:
     text = " ".join(what.split())
     preview = text if len(text) <= PREVIEW_CHARS else f"{text[:PREVIEW_CHARS]}..."
-    typer.echo(f"[{who}] {preview}")
+    # Agents work at the same time, so their lines mix. Colors tell them apart.
+    typer.echo(f"{typer.style(f'[{who}]', fg=COLORS.get(who), bold=True)} {preview}")
