@@ -10,3 +10,4 @@
 - Phase 5: metrics and knowledge agents, and an orchestrator that plans, runs agents in parallel, reviews once and writes a checked report. Investigations are saved at every step and can be resumed. Loading documents no longer deletes the tables of another schema.
 - Phase 6: trace of every step with duration, tokens, estimated cost and errors, shown by `incident-agents trace <id>`.
 - Phase 7: evaluation with a rubric and an LLM judge (`python -m evals.run`), with saved results of three rounds. Between them, the prompts learned to state the most likely cause and to look for what started it.
+- Phase 8: HTTP API with FastAPI, MCP servers over Streamable HTTP, and `docker compose up` for everything. `docker compose up -d postgres` starts only the database, as before.

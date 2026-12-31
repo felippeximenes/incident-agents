@@ -45,6 +45,30 @@ class InvestigationError(Exception):
         self.run_id = run_id
 
 
+def create_investigation(runs_dir: Path, incident: str) -> InvestigationState:
+    """Save an investigation that has not started. Orchestrator.resume runs it."""
+    run_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
+    state = InvestigationState(id=run_id, incident=incident)
+    save_state(runs_dir, state)
+    return state
+
+
+def load_state(runs_dir: Path, run_id: str) -> InvestigationState:
+    path = runs_dir / Path(run_id).name / "state.json"
+    if not path.exists():
+        raise InvestigationError(f"There is no investigation {run_id}")
+    return InvestigationState.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def save_state(runs_dir: Path, state: InvestigationState) -> None:
+    directory = runs_dir / state.id
+    directory.mkdir(parents=True, exist_ok=True)
+    # Write aside and swap, so that a crash never leaves half a file.
+    temporary = directory / "state.json.tmp"
+    temporary.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+    os.replace(temporary, directory / "state.json")
+
+
 class BudgetedLLM:
     """Refuses new requests once the specialists have spent the token budget."""
 
@@ -88,15 +112,11 @@ class Orchestrator:
         self._planner = Planner(llm, SPECIALISTS.values())
 
     async def start(self, incident: str) -> InvestigationState:
-        run_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
-        return await self._run(InvestigationState(id=run_id, incident=incident))
+        return await self._run(create_investigation(self._runs_dir, incident))
 
     async def resume(self, run_id: str) -> InvestigationState:
         """Continue a saved investigation. Finished work is kept, and failed work is retried."""
-        path = self._runs_dir / Path(run_id).name / "state.json"
-        if not path.exists():
-            raise InvestigationError(f"There is no investigation {run_id}")
-        state = InvestigationState.model_validate_json(path.read_text(encoding="utf-8"))
+        state = load_state(self._runs_dir, run_id)
         if state.report:
             return state
         state.failure = None
@@ -201,12 +221,7 @@ class Orchestrator:
         return result.output
 
     def _save(self, state: InvestigationState) -> None:
-        directory = self._runs_dir / state.id
-        directory.mkdir(parents=True, exist_ok=True)
-        # Write aside and swap, so that a crash never leaves half a file.
-        temporary = directory / "state.json.tmp"
-        temporary.write_text(state.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(temporary, directory / "state.json")
+        save_state(self._runs_dir, state)
 
 
 def _record[T: BaseModel](step: Span, result: AgentResult[T]) -> None:

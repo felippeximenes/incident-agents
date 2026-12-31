@@ -27,6 +27,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      # Same database definition used locally, so CI also checks docker-compose.yml.
-      - run: docker compose up -d --wait
+      # Same definitions used locally, so CI also checks the image and docker-compose.yml.
+      # The other services need an OpenAI key, which CI does not have.
+      - run: docker compose up -d --build --wait postgres logs-server metrics-server
       - run: uv run pytest

@@ -19,7 +19,6 @@ from evals.judge import judge
 from evals.report import Evaluation, to_markdown
 from evals.schema import Case, load_cases
 from evals.scoring import Result, score
-from incident_agents.cli import LLM_TIMEOUT_S, RUNS_DIR, run_investigation
 from incident_agents.config import PROJECT_ROOT, ConfigError, load_settings
 from incident_agents.llm.base import LLM, Usage
 from incident_agents.llm.openai import OpenAILLM
@@ -27,6 +26,7 @@ from incident_agents.observability.cost import estimate_cost
 from incident_agents.observability.trace import read_trace
 from incident_agents.orchestrator.runner import TRACE_FILE, InvestigationError
 from incident_agents.state import InvestigationState
+from incident_agents.wiring import LLM_TIMEOUT_S, RUNS_DIR, run_investigation
 
 RESULTS_DIR = Path(__file__).parent / "results"
 

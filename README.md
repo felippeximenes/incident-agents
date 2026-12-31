@@ -4,7 +4,69 @@ A Python system in which an orchestrator coordinates specialist agents to invest
 
 > **Portfolio project, built on synthetic data.** It is not connected to any real system.
 
-**Status:** Phase 7. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, every step is traced, and the results are [measured against an answer key](#evaluation).
+**Status:** Phase 8. An orchestrator and three specialist agents investigate the 10 synthetic incidents from end to end, every step is traced, everything runs with one Docker command, and the results are [measured against an answer key](#evaluation).
+
+## Quick start with Docker
+
+Requires Git, [Docker Desktop](https://www.docker.com/products/docker-desktop/) and an OpenAI API key. Commands work in PowerShell.
+
+```powershell
+git clone https://github.com/felippeximenes/incident-agents
+cd incident-agents
+Copy-Item .env.example .env
+notepad .env
+```
+
+Set `OPENAI_API_KEY` in the file, save it, and start everything:
+
+```powershell
+docker compose up -d --build
+```
+
+The first start builds the image, generates the synthetic data and loads the runbooks into the database, which costs a fraction of a cent in embeddings. If it stops at `ingest-knowledge`, read the reason with `docker compose logs ingest-knowledge`. If a port is in use, change `API_PORT` or `POSTGRES_PORT` in `.env`.
+
+Ask for an investigation. This calls the paid OpenAI API, for about US$ 0.01 to 0.03:
+
+```powershell
+$run = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/investigations -ContentType "application/json" -Body '{"incident": "Checkout returns error 500 since 14:05 UTC on 2026-03-02"}'
+```
+
+It takes about a minute. Ask for the status until it is `done`, then read the report:
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/investigations/$($run.id)"
+Invoke-RestMethod "http://127.0.0.1:8000/investigations/$($run.id)/report"
+```
+
+You can also do all this in the browser, at http://127.0.0.1:8000/docs. To see every step of the investigation:
+
+```powershell
+docker compose exec api incident-agents trace $run.id
+```
+
+Stop everything with `docker compose down`. The database and the investigations are kept.
+
+```mermaid
+flowchart TB
+    U[You] -->|HTTP, port 8000| A[api: orchestrator and agents]
+    subgraph Docker Compose
+        A -->|MCP over HTTP| L[logs-server]
+        A -->|MCP over HTTP| M[metrics-server]
+        A -->|MCP over HTTP| K[knowledge-server]
+        K --> P[(postgres + pgvector)]
+        I[ingest-knowledge, once] --> P
+    end
+```
+
+| Request | Answer |
+|---|---|
+| `POST /investigations` | Starts an investigation and returns its id at once |
+| `GET /investigations/{id}` | Status (`running`, `done` or `failed`) and the report as JSON |
+| `GET /investigations/{id}/report` | The report as Markdown |
+
+The API has no login, so it only listens on this machine, and it runs at most three investigations at a time. The MCP servers and their data are reachable only from the other containers.
+
+The rest of this file explains each part, and how to run it without Docker for the Python code.
 
 ## Development
 
@@ -16,6 +78,12 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run pytest
+```
+
+To run the API on your machine, with the local setup of the sections below:
+
+```powershell
+uv run uvicorn --factory incident_agents.api.app:create_app
 ```
 
 ## Synthetic data
@@ -50,7 +118,7 @@ npx @modelcontextprotocol/inspector@2.21.0 uv run python -m servers.logs_server
 The knowledge server needs Docker and a `.env` file: copy `.env.example` and set `OPENAI_API_KEY`. Start the database and load the documents once:
 
 ```powershell
-docker compose up -d
+docker compose up -d postgres
 uv run python -m scripts.ingest_knowledge
 uv run python -m scripts.demo_metrics_and_knowledge
 ```
@@ -58,6 +126,19 @@ uv run python -m scripts.demo_metrics_and_knowledge
 If port 5432 is in use, change `POSTGRES_PORT` in `.env`.
 
 Tests use real embeddings recorded in `tests/recordings`, so they need no key. Without Postgres, the knowledge tests are skipped locally, but never in CI.
+
+### stdio or HTTP
+
+Each server speaks both transports of MCP, with the same tools:
+
+- **stdio** (default): the client starts the server as a child process and talks through its input and output. Simple and private, but only on the same machine.
+- **Streamable HTTP**: the server runs on its own and clients connect to a URL. Docker uses this one.
+
+```powershell
+uv run python -m servers.logs_server --http --port 8001
+```
+
+The agents connect to `LOGS_SERVER_URL`, `METRICS_SERVER_URL` and `KNOWLEDGE_SERVER_URL` when these variables are set, for example `http://127.0.0.1:8001/mcp`. Otherwise they start the servers over stdio. Over HTTP, a server refuses requests addressed to a host name that it does not know, which protects it from web pages (DNS rebinding).
 
 ## Investigate an incident
 

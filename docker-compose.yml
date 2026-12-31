@@ -1,3 +1,27 @@
+# docker compose up -d --build     everything. Needs OPENAI_API_KEY in .env
+# docker compose up -d postgres    only the database, to run the rest without Docker
+
+x-app: &app
+  build: .
+  image: incident-agents
+  init: true  # Forwards the stop signal, so that containers stop at once.
+
+x-mcp-server: &mcp-server
+  <<: *app
+  healthcheck: &port-open
+    test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-knowledge-environment: &knowledge-environment
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+  POSTGRES_DB: ${POSTGRES_DB:?copy .env.example to .env}
+
 services:
   postgres:
     # Pinned pgvector and Postgres versions; "latest" could change under us.
@@ -18,5 +42,56 @@ services:
       timeout: 5s
       retries: 10
 
+  # Loads the runbooks into the database, only the first time, and ends.
+  ingest-knowledge:
+    <<: *app
+    command: python -m scripts.ingest_knowledge --if-empty
+    environment: *knowledge-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The MCP servers have no published ports: only the other containers can reach them. Each one
+  # receives only the secrets that it needs, so logs and metrics receive none.
+  logs-server:
+    <<: *mcp-server
+    command: python -m servers.logs_server --http --host 0.0.0.0 --port 8000 --allowed-host logs-server
+
+  metrics-server:
+    <<: *mcp-server
+    command: python -m servers.metrics_server --http --host 0.0.0.0 --port 8000 --allowed-host metrics-server
+
+  knowledge-server:
+    <<: *mcp-server
+    command: python -m servers.knowledge_server --http --host 0.0.0.0 --port 8000 --allowed-host knowledge-server
+    environment: *knowledge-environment
+    depends_on:
+      ingest-knowledge:
+        condition: service_completed_successfully
+
+  api:
+    <<: *app
+    command: uvicorn --factory incident_agents.api.app:create_app --host 0.0.0.0 --port 8000
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      LOGS_SERVER_URL: http://logs-server:8000/mcp
+      METRICS_SERVER_URL: http://metrics-server:8000/mcp
+      KNOWLEDGE_SERVER_URL: http://knowledge-server:8000/mcp
+    ports:
+      # Bound to localhost. The API has no login, and each investigation costs money.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - runs:/app/runs
+    healthcheck: *port-open
+    depends_on:
+      logs-server:
+        condition: service_healthy
+      metrics-server:
+        condition: service_healthy
+      knowledge-server:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  runs:

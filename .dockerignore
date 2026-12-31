@@ -1,0 +1,10 @@
+# Only what is listed here can enter the image, so .env and private notes never do.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!servers
+!scripts
+!knowledge
+**/__pycache__

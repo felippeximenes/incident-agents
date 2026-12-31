@@ -69,6 +69,12 @@ def server(store: KnowledgeStore) -> MCPServer:
     return create_server(store)
 
 
+def test_a_loaded_base_is_not_loaded_and_paid_again(store: KnowledgeStore) -> None:
+    assert not store.is_empty()
+    without_tables = to_conninfo(load_database_settings(), options="-c search_path=no_such_schema")
+    assert KnowledgeStore(without_tables, RecordedEmbedder()).is_empty()
+
+
 async def test_client_discovers_described_read_only_tools(server: MCPServer) -> None:
     async with Client(server) as client:
         tools = (await client.list_tools()).tools

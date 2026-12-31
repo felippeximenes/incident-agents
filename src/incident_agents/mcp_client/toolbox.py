@@ -15,7 +15,8 @@ from incident_agents.state import ToolOutcome
 CALL_TIMEOUT_S = 30
 MAX_RESULT_CHARS = 20_000
 
-Server = MCPServer | StdioServerParameters
+# A URL means Streamable HTTP. An MCPServer runs in this process, for tests.
+Server = MCPServer | StdioServerParameters | str
 
 
 class Toolbox:

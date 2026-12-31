@@ -31,7 +31,7 @@ def explained_errors() -> Iterator[None]:
             "The knowledge base is empty. Run: uv run python -m scripts.ingest_knowledge"
         ) from error
     except psycopg.OperationalError as error:
-        raise ToolError("Postgres is not reachable. Run: docker compose up -d") from error
+        raise ToolError("Postgres is not reachable. Run: docker compose up -d postgres") from error
     except LLMError as error:
         raise ToolError(f"Could not embed the query. {error}") from error
 

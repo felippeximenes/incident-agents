@@ -7,36 +7,15 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from mcp import StdioServerParameters
-from openai import AsyncOpenAI
 
-from incident_agents.config import PROJECT_ROOT, ConfigError, Settings, load_settings
-from incident_agents.llm.openai import OpenAILLM
+from incident_agents.config import ConfigError, load_settings
 from incident_agents.observability.trace import read_trace
 from incident_agents.observability.view import render
 from incident_agents.orchestrator.report import to_markdown
-from incident_agents.orchestrator.runner import (
-    TRACE_FILE,
-    InvestigationError,
-    OnEvent,
-    Orchestrator,
-)
-from incident_agents.state import AgentName, InvestigationState
+from incident_agents.orchestrator.runner import TRACE_FILE, InvestigationError
+from incident_agents.wiring import RUNS_DIR, run_investigation
 
 PREVIEW_CHARS = 300
-LLM_TIMEOUT_S = 90
-RUNS_DIR = PROJECT_ROOT / "runs"
-
-
-def stdio_server(module: str) -> StdioServerParameters:
-    return StdioServerParameters(command=sys.executable, args=["-m", module], cwd=PROJECT_ROOT)
-
-
-SERVERS: dict[AgentName, StdioServerParameters] = {
-    "logs": stdio_server("servers.logs_server"),
-    "metrics": stdio_server("servers.metrics_server"),
-    "knowledge": stdio_server("servers.knowledge_server"),
-}
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -93,18 +72,6 @@ def _run(incident: str = "", run_id: str = "") -> None:
         f"({usage.cached_input_tokens} cached), {usage.output_tokens} output tokens"
     )
     typer.echo(f"See every step: uv run incident-agents trace {state.id}")
-
-
-async def run_investigation(
-    settings: Settings, incident: str, run_id: str, on_event: OnEvent
-) -> InvestigationState:
-    key = settings.openai_api_key.get_secret_value()
-    async with AsyncOpenAI(api_key=key, timeout=LLM_TIMEOUT_S) as client:
-        llm = OpenAILLM(client, settings.openai_model)
-        orchestrator = Orchestrator(llm, SERVERS, RUNS_DIR, on_event)
-        if run_id:
-            return await orchestrator.resume(run_id)
-        return await orchestrator.start(incident)
 
 
 def _print_event(who: str, what: str) -> None:

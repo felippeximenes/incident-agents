@@ -9,9 +9,9 @@ from openai import AsyncOpenAI
 
 from evals.judge import judge
 from evals.schema import Case, load_cases
-from incident_agents.cli import run_investigation
 from incident_agents.config import load_settings
 from incident_agents.llm.openai import OpenAILLM
+from incident_agents.wiring import run_investigation
 
 
 @pytest.mark.llm

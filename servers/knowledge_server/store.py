@@ -86,6 +86,13 @@ class KnowledgeStore:
             )
         return len(chunks)
 
+    def is_empty(self) -> bool:
+        try:
+            with self._connect_read_only() as connection:
+                return connection.execute("SELECT 1 FROM documents LIMIT 1").fetchone() is None
+        except psycopg.errors.UndefinedTable:
+            return True
+
     def search(self, query: str, k: int, doc_type: DocType | None = None) -> list[SearchHit]:
         parameters = {
             "embedding": str(self._embedder.embed([query])[0]),
